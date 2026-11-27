@@ -45,6 +45,16 @@ STEPS = [
 KEY_STEP = "setup.step"
 KEY_DONE = "setup.completed"
 
+# How an install says it heard about us. A downloaded .exe cannot carry the
+# /dl?src= label into a locally-running app (the browser hands GitHub a bare
+# URL and the app has no idea where the file came from), so the wizard asks and
+# base.html reports the answer as the GA4 `install_source` user property. Fixed
+# vocabulary, not free text, so the dimension stays groupable.
+INSTALL_SOURCES = (
+    "google", "reddit", "chatgpt-ai", "directory", "github", "youtube",
+    "word-of-mouth", "other",
+)
+
 DEFAULTS_HELP = {
     "station": "The name listeners know, and how you like to see the time.",
     "admin": "The account you sign in with. There is no default password.",
@@ -95,6 +105,7 @@ def state(conn, cfg: dict | None = None) -> dict:
     cfg = cfg or {}
     answers = {
         "station_name": cfg.get("station_name") or "",
+        "install_source": cfg.get("install_source") or "",
         "time_format": db.get_setting(conn, "time_format") or "12",
         "music_root": cfg.get("nas_music_root") or "",
         "playlists_dir": db.get_setting(conn, "playlist_lst_dir") or "",

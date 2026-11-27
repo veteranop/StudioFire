@@ -34,6 +34,22 @@
         <input id="wz-name" autocomplete="off" value="{{ a.station_name }}" placeholder="Example FM">
         <p class="st-help">Shown in the top bar, on reports and in the page title.</p>
       </div>
+      <div class="st-field" style="margin-top:1rem">
+        <label for="wz-src">How did you hear about StudioFire?</label>
+        <select id="wz-src" style="width:100%">
+          <option value="">Rather not say</option>
+          <option value="google">Web search (Google, Bing)</option>
+          <option value="reddit">Reddit</option>
+          <option value="chatgpt-ai">ChatGPT or another AI assistant</option>
+          <option value="directory">A software directory or list</option>
+          <option value="github">GitHub</option>
+          <option value="youtube">YouTube or a video</option>
+          <option value="word-of-mouth">Word of mouth, or another engineer</option>
+          <option value="other">Somewhere else</option>
+        </select>
+        <p class="st-help">Optional. It tags the install so we can tell which
+          channels reach real stations — nothing else.</p>
+      </div>
       <div class="st-tfrow" style="margin-top:1rem">
         <div><strong>Time format</strong>
           <p class="st-help">Top-bar clock, On Air log, reports and schedule</p></div>
@@ -256,6 +272,7 @@ async function wizSave(step) {
   const v = {};
   if (step === "station") {
     v.station_name = document.getElementById("wz-name").value.trim();
+    v.install_source = document.getElementById("wz-src").value;
     v.time_format = document.querySelector("#wz-tf button[aria-pressed=true]").dataset.tf;
   } else if (step === "library") {
     v.music_root = document.getElementById("wz-music").value.trim();

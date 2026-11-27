@@ -17,7 +17,10 @@
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
     gtag('js', new Date());
-    gtag('set', 'user_properties', {station: {{ ga_station|tojson }}});
+    gtag('set', 'user_properties', {
+      station: {{ ga_station|tojson }},
+      release: {{ ga_release|tojson }},
+      install_source: {{ ga_source|tojson }}});
     gtag('config', '{{ ga_id }}');
   </script>
   {% endif %}

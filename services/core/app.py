@@ -169,6 +169,11 @@ def create_app(cfg: dict) -> FastAPI:
     # uses this to confirm the NEW code is what came back up)
     running_version = updater.read_version()
     app.state.running_version = running_version
+    # Product telemetry attribution (read by web/templates/base.html): which
+    # build this box runs, and which channel the install came from. Read once
+    # at startup like the version — the template must never guess either.
+    templates.env.globals["ga_release"] = running_version
+    templates.env.globals["ga_source"] = cfg.get("install_source") or ""
 
     @app.get("/health")
     def health():
@@ -246,6 +251,11 @@ def create_app(cfg: dict) -> FastAPI:
         if step == "station":
             name = (values.get("station_name") or "").strip() or "StudioFire"
             update_config({"station_name": name})
+            # Optional attribution answer. Anything unrecognised is dropped, so
+            # a hand-typed value can never poison the telemetry dimension.
+            src = (values.get("install_source") or "").strip().lower()
+            if src in setup_mod.INSTALL_SOURCES:
+                update_config({"core": {"install_source": src}})
             fmt = "12" if str(values.get("time_format") or "12") == "12" else "24"
             db.set_setting(conn, "time_format", fmt)
             sched.set_hour12(fmt == "12")

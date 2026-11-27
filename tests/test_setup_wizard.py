@@ -98,13 +98,16 @@ def main():
         check("fresh install opens the wizard", r.status_code == 200)
         check("wizard starts on the station step", b"Your station" in r.content)
         check("wizard shows the step rail", b"Administrator account" in r.content)
+        check("wizard asks where the install came from",
+              b"How did you hear about StudioFire?" in r.content)
         check("the wizard never offers a default password",
               b"no default" not in r.content.lower())
 
         # -- step 1: station -------------------------------------------------
         r = client.post("/api/setup/step", json={
             "step": "station",
-            "values": {"station_name": "Example FM", "time_format": "24"}})
+            "values": {"station_name": "Example FM", "time_format": "24",
+                       "install_source": "reddit"}})
         check("station step saves", r.status_code == 200
               and r.json()["next"] == "admin")
         check("station name written to config",
@@ -112,6 +115,18 @@ def main():
               == "Example FM")
         conn = db.connect(os.path.join(td, "core.db"))
         check("time format written", db.get_setting(conn, "time_format") == "24")
+        check("install source written to config",
+              json.load(open(cfg_path, encoding="utf-8"))["core"]
+              ["install_source"] == "reddit")
+        # a value outside the fixed vocabulary must never reach the config
+        r = client.post("/api/setup/step", json={
+            "step": "station",
+            "values": {"station_name": "Example FM", "time_format": "24",
+                       "install_source": "../../etc/passwd"}})
+        check("an unrecognised install source is ignored",
+              r.status_code == 200
+              and json.load(open(cfg_path, encoding="utf-8"))["core"]
+              ["install_source"] == "reddit")
         r = client.get("/setup")
         check("admin step says there is no default password",
               r.status_code == 200 and b"no default" in r.content.lower()
@@ -202,6 +217,22 @@ def main():
     finally:
         core_config.update_config = real_update
         core_config.load_config = real_load
+
+    # -- product telemetry: the GA4 block carries build + channel -----------
+    td3 = tempfile.mkdtemp(prefix="sf-telem-")
+    cfg3 = bare_cfg(td3)
+    cfg3["ga_measurement_id"] = "G-TESTTELEM"
+    cfg3["install_source"] = "directory"
+    app3 = create_app(cfg3)
+    page = TestClient(app3, follow_redirects=False).get("/setup").text
+    from services import updater as _upd
+    ver = _upd.read_version()
+    check("telemetry block renders when a measurement id is set",
+          "G-TESTTELEM" in page and 'station: "StudioFire"' in page)
+    check("telemetry carries the running release",
+          ('release: "%s"' % ver) in page)
+    check("telemetry carries the install source",
+          'install_source: "directory"' in page)
 
     # -- an install that predates the wizard must never see it ---------------
     td2 = tempfile.mkdtemp(prefix="sf-legacy-")

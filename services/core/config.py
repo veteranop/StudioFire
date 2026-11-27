@@ -244,6 +244,11 @@ def load_config(path: str | None = None) -> dict:
         "allow_gui_restart": bool(core.get("allow_gui_restart", True)),
         "ga_measurement_id": core.get("ga_measurement_id",
                                       GA_MEASUREMENT_ID_DEFAULT),
+        # Which channel the install came from. The setup wizard asks (a
+        # downloaded .exe cannot carry the /dl?src= label into a locally-run
+        # app), and the answer rides to GA4 as the `install_source` user
+        # property. Empty means the operator skipped the question.
+        "install_source": str(core.get("install_source") or "")[:64],
         "precache_target_minutes": int(core.get("precache_target_minutes", 45)),
         # how many tracks P1's queue itself is fed ahead of the play-head —
         # deliberately shallow; precache_target_minutes (disk cache) is what

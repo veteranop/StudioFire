@@ -7,6 +7,15 @@ plain English a non-technical operator can understand.
 
 ## [Unreleased]
 
+### Added
+- **The setup wizard now asks how you heard about StudioFire** (optional, one
+  dropdown on the first screen: web search, Reddit, an AI assistant, a software
+  directory, GitHub, a video, word of mouth, or somewhere else). It changes
+  nothing about how the station works — it only labels the install so we can see
+  which channels actually reach real stations.
+- The anonymous usage report the app already sends now includes the **version**
+  running on the box and that answer, alongside the station name.
+
 ## [1.7.5] - 2026-11-20
 
 ### Fixed
