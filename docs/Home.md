@@ -36,6 +36,8 @@ what other projects are in the vault.
 - [[StudioFire_v2/README|StudioFire v2]] — AI-enabled build; bench status + autonomy state
 - [[StudioFire_v2/docs/AUTONOMY|Autonomy]] — legal-ID proof, Station Health Index, autogen rotations
 - [[StudioFire_v2/docs/MCP|MCP connector]] — the tool surface any AI client uses
+- [[StudioFire_v2/docs/ALERTS-CONSENSUS|Alerts consensus]] — in-core push + off-box dead-man; MCP read/ack only
+- [[StudioFire_v2/docs/ALERTS-RESEARCH|Alerts research]] — prior art, taxonomy, FCC 73.1201
 - [[StudioFire_v2/docs/JOCKBOT-AUTONOMY-CONSENSUS|Autonomy consensus]] — Rosie + Elon, locked 2026-11-27
 - [[StudioFire_v2/docs/JOCKBOT-AUTONOMY-ELON-VERDICT|Elon verdict]] · [[StudioFire_v2/docs/JOCKBOT-AUTONOMY-RESEARCH|Rosie research]]
 
