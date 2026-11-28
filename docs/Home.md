@@ -32,6 +32,13 @@ what other projects are in the vault.
 - [[StudioFire/REVIEW|REVIEW]] — the doc handed to Grok for second opinions
 - [[StudioFire/README|README]]
 
+## v2 — the AI edition (separate repo, `StudioFire_v2/`)
+- [[StudioFire_v2/README|StudioFire v2]] — AI-enabled build; bench status + autonomy state
+- [[StudioFire_v2/docs/AUTONOMY|Autonomy]] — legal-ID proof, Station Health Index, autogen rotations
+- [[StudioFire_v2/docs/MCP|MCP connector]] — the tool surface any AI client uses
+- [[StudioFire_v2/docs/JOCKBOT-AUTONOMY-CONSENSUS|Autonomy consensus]] — Rosie + Elon, locked 2026-11-27
+- [[StudioFire_v2/docs/JOCKBOT-AUTONOMY-ELON-VERDICT|Elon verdict]] · [[StudioFire_v2/docs/JOCKBOT-AUTONOMY-RESEARCH|Rosie research]]
+
 ## The one-paragraph version
 Four Windows services, isolated so a failure in one can't take air off:
 **P1 audio engine** (the only thing in the audio path — two mpv decks via named
