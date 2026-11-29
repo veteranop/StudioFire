@@ -16,6 +16,10 @@ Steps (stops at the first problem, before changing anything):
   6. Publishes the installer's SHA-256 — attached as
      `StudioFire-Setup-<version>.exe.sha256` and printed in the notes, so an
      operator can verify the download before running an unsigned .exe.
+  7. Checks the public surfaces against the release it just cut: the
+     version labels on studiofire.io must name this release, and the
+     Operator's Guide version is reported if it lags. A release is not
+     done until the website says so (Mark, 2026-11-28).
 
 The VERSION in the tagged commit MUST equal the tag — the updater refuses a
 release where they differ, so always release with this script.
@@ -156,6 +160,36 @@ def checksum_block(digest: str, exe_name: str) -> str:
     )
 
 
+def check_site_version(tag: str) -> None:
+    """Post-publish gate: the public site must name the release just cut.
+
+    Non-fatal ON PURPOSE -- by the time this runs the tag is published and
+    deleting it is worse than a loud warning. The point is that nobody can
+    finish a release without SEEING that the site is still on the old
+    version (Mark, 2026-11-28: the site sat on 1.6.x through several
+    releases and only a human reading the homepage caught it).
+    """
+    script = os.path.join(ROOT, "scripts", "check_site_version.py")
+    try:
+        r = subprocess.run([sys.executable, script, "--expect", tag],
+                           cwd=ROOT, capture_output=True, text=True,
+                           timeout=120)
+    except Exception as exc:  # noqa: BLE001
+        print(f"\n[warn] website version check did not run: {exc}")
+        return
+    if r.returncode == 0:
+        print("[ok] website labels match this release")
+        return
+    bar = "!" * 74
+    print("\n" + bar)
+    print("[!!] THE RELEASE IS PUBLISHED BUT THE WEBSITE IS STILL BEHIND")
+    print(bar)
+    print((r.stdout or r.stderr).rstrip())
+    print("\n     Not done: update the site's version labels and the "
+          "'What's new' sentence, deploy it, then re-run "
+          "scripts/check_site_version.py until it passes.")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("version", help="new version, e.g. 1.1.0")
@@ -265,6 +299,9 @@ def main() -> int:
              "by hand; stations only see PUBLISHED releases")
     print(f"\n[ok] {tag} published. Stations will see it in Settings -> "
           "Software updates within a few hours (or on 'Check now').")
+
+    # 6. The website is part of the release (Mark, 2026-11-28).
+    check_site_version(tag)
     return 0
 
 

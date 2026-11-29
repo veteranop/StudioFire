@@ -125,9 +125,22 @@ published-releases channel by accident.
      that actually happened (v1.6.0 shipped streaming docs but no SoundExchange
      section, and mislabelled the on-air PC). Rebuild, then open the PDF
      and look at the changed pages.
-   - The product marketing site: rewrite the "What's new" cards; the version
-     labels fill themselves from the GitHub API. (The site's repo path and
-     deploy command are in `site-notes/deploy.md`.)
+   - **The product marketing site -- a release is NOT done until it says so.**
+     Rewrite the "What's new" sentence AND the hardcoded `news-version` /
+     `dl-version` fallbacks. The JS overwrites both from the GitHub API, so a
+     file several releases old still LOOKS right in a browser -- until the API
+     call is rate-limited or a crawler reads the raw HTML. Deploy with
+     `deploy_studiofire_io.py` (path + command in `site-notes/deploy.md`).
+     Then prove it, do not assume it:
+
+         python scripts/check_site_version.py
+
+     It must end `[ok] every public surface names the latest release`. It reads
+     the LIVE page's raw HTML with a Chrome UA (a bare `Mozilla/5.0` gets
+     ModSecurity 406) plus the local `site/index.html`, and reports the
+     Operator's Guide version if it lags. `release.py` runs the same check at
+     the end of every cut and prints a loud banner if the site is behind
+     (Mark, 2026-11-28: the site sat on 1.6.x through several releases).
 
 The `VERSION` file inside a tagged release **must** match its tag. The
 updater refuses a release where they differ, so always release with the
