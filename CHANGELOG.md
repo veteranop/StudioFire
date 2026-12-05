@@ -16,6 +16,16 @@ plain English a non-technical operator can understand.
 - The anonymous usage report the app already sends now includes the **version**
   running on the box and that answer, alongside the station name.
 
+### Fixed
+- **"Fix broken file paths" now repairs songs that moved inside the music
+  folder when the library index never recorded the old location.** The index
+  drops its row when a file disappears, so a moved track's old path looked
+  "unknown" rather than "missing", and the repair left it broken for good — the
+  button reported 0 fixed while the songs sat one folder away. When the music
+  share is reachable and the file really is gone, the item now goes through the
+  same matching ladder as a known-missing file (a spot folder that IS on disk is
+  still left alone). Measured on the KDPI on-air library: see the ticket.
+
 ## [1.7.5] - 2026-11-20
 
 ### Fixed

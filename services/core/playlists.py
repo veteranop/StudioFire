@@ -664,6 +664,7 @@ def relink_broken(conn: sqlite3.Connection, music_root: str,
     stats = {"checked": 0, "in_place": 0, "relinked": 0, "ambiguous": 0,
              "unmatched": 0, "dead": 0, "conflict": 0, "self_healed": 0,
              "unverified": 0, "by_suffix": 0, "by_size": 0, "by_basename": 0,
+             "dead_unknown": 0,
              "verified_on_disk": can_verify, "unmatched_examples": []}
 
     def _unmatched(it):
@@ -686,8 +687,16 @@ def relink_broken(conn: sqlite3.Connection, music_root: str,
                 if missing == 1:
                     stats["dead"] += 1                # the index PROVED it is gone
                 elif key.startswith(root_norm):
-                    stats["in_place"] += 1            # not indexed != dead
-                    continue
+                    # "Not indexed" is not proof of death — an operator-set spot
+                    # folder under the root is legitimately outside the index.
+                    # But when the share IS reachable and the file is not on
+                    # disk, the item is dead in FACT, and the matching ladder
+                    # below is its only repair. Without the probe, keep the
+                    # benefit of the doubt (the old behaviour).
+                    if not can_verify or os.path.isfile(it["path"]):
+                        stats["in_place"] += 1
+                        continue
+                    stats["dead_unknown"] += 1
 
                 cands = [c for c in
                          by_base.get(_file_key(it["path"])) or ()

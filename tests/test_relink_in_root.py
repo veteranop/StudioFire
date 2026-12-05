@@ -311,10 +311,69 @@ def test_disk_verification():
     shutil.rmtree(td, ignore_errors=True)
 
 
+def test_unknown_under_root_off_disk():
+    """An item UNDER the root whose path is NOT in the index, and whose file is
+    gone from disk, is dead in FACT — the ladder must repair it.
+
+    Origin (2026-12-05, Drop-in Radio): the indexer drops the row for a file
+    that disappears, so a track that moved has an UNKNOWN old path rather than a
+    DEAD one. The "not indexed != dead" rule therefore counted it in_place
+    forever: 37 measured live cases where the file sat one folder away and the
+    repair button reported 0 re-pointed. An operator's spot folder under the
+    root that IS on disk must still be left alone, and with no share to probe the
+    old benefit-of-the-doubt behaviour must survive.
+    """
+    td = tempfile.mkdtemp(prefix="sf-relink-unknown-")
+    root = os.path.join(td, "music")
+
+    def touch(rel):
+        full = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "wb") as f:
+            f.write(b"x")
+        return full
+
+    db_path = os.path.join(td, "t.db")
+    db.migrate(db_path)
+    conn = db.connect(db_path)
+
+    # (a) moved: old path never indexed, file gone, one live copy on disk.
+    moved_live = touch(r"G\New Home\01 Wallflower.mp3")
+    add_track(conn, moved_live, missing=0, size=100, duration=50.0)
+    moved_old = os.path.join(root, r"G\Old Home\01 Wallflower.mp3")
+
+    # (b) off disk, not indexed, no survivor at all -> left alone, named.
+    gone_old = os.path.join(root, r"G\Vanished\zzz nowhere.mp3")
+
+    # (c) an operator's spot folder under the root, present on disk and never
+    # indexed -> untouched (this is why the rule existed).
+    spot = touch(r"G\Spots\legal id.mp3")
+
+    pid = pl.create_playlist(conn, "Unknown")
+    i_moved = pl.add_item(conn, pid, "file", moved_old, "w")
+    i_gone = pl.add_item(conn, pid, "file", gone_old, "z")
+    i_spot = pl.add_item(conn, pid, "file", spot, "id")
+
+    stats = pl.relink_broken(conn, root, pid)
+
+    check("unindexed-but-gone item is re-pointed at its live copy",
+          item_path(conn, i_moved) == moved_live)
+    check("...counted as relinked", stats["relinked"] == 1)
+    check("...counted dead_unknown", stats["dead_unknown"] == 2)
+    check("unindexed + gone + no survivor is left alone",
+          item_path(conn, i_gone) == gone_old)
+    check("...and named for the operator", "zzz nowhere.mp3" in stats["unmatched_examples"])
+    check("unindexed item that IS on disk is untouched", item_path(conn, i_spot) == spot)
+    check("...counted in_place", stats["in_place"] == 1)
+    conn.close()
+    shutil.rmtree(td, ignore_errors=True)
+
+
 def main():
     test_matching()
     test_stem_matching()
     test_disk_verification()
+    test_unknown_under_root_off_disk()
     print("\n%d checks passed" % passed)
 
 
