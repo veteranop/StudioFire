@@ -255,5 +255,29 @@ audio device mid-play · Windows Update reboot · NSSM rapid-restart loop · NAS
 hours (cache exhaustion → emergency → recovery) · P1 restart while in emergency mode.
 Pass = zero silence >2s across all scenarios over 72h.
 
+## 11. StudioFire v2 — AI voice host (Mark, 2026-12-13)
+
+Mark's vision, recorded here so it survives: **v2 reads the library and the rotation, then generates
+voice to introduce and recap.** The station already knows exactly what it is about to play and what it
+just played — artist, title, album, era, playlist position, show context. That is the prompt for a
+generated voice segment:
+
+- **Intro** — a spoken lead-in before a song or a show, from real metadata (artist, album, year, a
+  factual one-liner), not a canned template.
+- **Recap** — what just aired, what is coming, station ID, sponsor mention where a spot is due.
+- **Segue** — carry the hand-off across a song boundary, which is where StudioFire already inserts
+  spots cleanly.
+
+Constraints that come from the existing architecture (see §10):
+- Voice generation must be **off the critical audio path**. It is pre-rendered and cached by the same
+  look-ahead worker that caches tracks; a failed generation is a skipped segment, never a failover event
+  and never dead air.
+- It must respect the same boundary rule as spots: never talk over a song, only bridge one.
+- Licence/consent: only station-owned or licensed voice models; log every generated segment in the
+  as-aired journal so affidavits stay truthful.
+
+Origin: this came out of building the dead-air explainer video — the audio deep dive narrates metadata
+and structure, which is the same job a v2 voice host would do on air.
+
 ## Related
 - [[PROJECTS-INDEX]]

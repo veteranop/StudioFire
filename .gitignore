@@ -69,3 +69,7 @@ site-notes/
 
 # agent handoff scratch
 .hermes/
+
+# local video/explainer build artifacts (frames, segments, narration, rendered masters)
+_video_build/
+_deliverables/
