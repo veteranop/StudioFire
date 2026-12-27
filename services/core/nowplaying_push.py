@@ -39,6 +39,7 @@ import urllib.request
 from abc import ABC, abstractmethod
 
 from . import db as coredb
+from . import nowplaying_file
 
 log = logging.getLogger("core.nowplaying_push")
 
@@ -265,7 +266,15 @@ class NowPlayingPusher:
                 cur = newest
             if not self._should_push(cur):
                 return 0
-            self._enqueue(self._payload(cur))
+            # #1246: the push must publish the SAME line as the now-playing
+            # file (the stream host's report-field contract). Only the
+            # template (one DB read) is fetched here; the render itself reads
+            # file tags, so it runs on the worker thread, never the feeder.
+            try:
+                template = nowplaying_file.get_format(conn)
+            except Exception:
+                template = None
+            self._enqueue(self._payload(cur, template))
             return 1
         except Exception:  # feeder tick must never die on our account
             log.warning("nowplaying on_ingested failed (non-fatal)",
@@ -293,14 +302,29 @@ class NowPlayingPusher:
         return True
 
     @staticmethod
-    def _payload(ev: dict) -> dict:
-        # the journal `title` is already a single "Artist - Song" string, which
-        # is the exact shape an Icecast `updinfo` StreamTitle wants. Split
-        # artist/title/art is a flexible, later concern (resolve like /api/queue).
+    def _payload(ev: dict, template: str | None = None) -> dict:
+        # `song` starts as the journal's "Artist - Song" title; the worker
+        # replaces it with the rendered stream_np_format line (#1246) before
+        # sending, so the push and the now-playing file publish one line.
         return {"journal_id": ev.get("id"),
                 "title": ev.get("title"),
                 "source": ev.get("source"),
-                "song": ev.get("title")}
+                "song": ev.get("title"),
+                "event": dict(ev),
+                "template": template}
+
+    @staticmethod
+    def _render(payload: dict) -> dict:
+        """Worker thread: turn the queued event into the file's line.
+        Falls back to the plain title if rendering yields nothing; never
+        raises (render() itself never raises)."""
+        ev = payload.get("event")
+        if ev is None:
+            return payload
+        line = nowplaying_file.render(ev, payload.get("template"))
+        if line:
+            payload = dict(payload, song=line)
+        return payload
 
     def _enqueue(self, payload: dict) -> None:
         self._last["queued"] = self._last.get("queued", 0) + 1
@@ -320,6 +344,7 @@ class NowPlayingPusher:
             except queue.Empty:
                 continue
             try:
+                payload = self._render(payload)
                 self.transport.send(payload, self.timeout_sec)
                 self._last.update(state="sent", ok=True, error=None,
                                   at=time.strftime("%Y-%m-%d %H:%M:%S"),

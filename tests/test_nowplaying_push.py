@@ -21,6 +21,7 @@ sys.path.insert(0, ROOT)
 from services.core import db                                   # noqa: E402
 from services.core.config import load_config                   # noqa: E402
 from services.core.engine_bridge import ingest_journal         # noqa: E402
+from services.core import nowplaying_file                      # noqa: E402
 from services.core.nowplaying_push import (                    # noqa: E402
     DryRunTransport, NowPlayingPusher, Transport, build_transport)
 
@@ -238,12 +239,36 @@ def test_worker_drains_to_transport():
         p.on_ingested(conn, [ev(5000, title="LIVE - SONG", path="/l.mp3")],
                       now_playing="/l.mp3")
         payload = ft.received.get(timeout=3.0)
+        # #1246: the push publishes the now-playing file's line, not the
+        # bare journal title
         check("worker: transport received the update",
-              payload["song"] == "LIVE - SONG")
+              payload["song"] == nowplaying_file.render(
+                  {"id": 5000, "title": "LIVE - SONG", "path": "/l.mp3"},
+                  nowplaying_file.get_format(conn)))
+        check("worker: song is the 5-field line with empty slots",
+              payload["song"] == "LIVE | SONG | | |")
     finally:
         p.stop()
     check("worker: thread stopped cleanly",
           p._thread is None or not p._thread.is_alive())
+
+
+def test_worker_follows_format_setting():
+    """#1246: the push follows stream_np_format, so reverting the file to
+    the legacy `Artist - Title` line reverts the push too."""
+    conn = fresh_conn()
+    nowplaying_file.set_format(conn, nowplaying_file.FORMAT_LEGACY)
+    ft = FakeTransport()
+    p = pusher(transport=ft)
+    p.start()
+    try:
+        p.on_ingested(conn, [ev(5100, title="LIVE - SONG", path="/l.mp3")],
+                      now_playing="/l.mp3")
+        payload = ft.received.get(timeout=3.0)
+        check("format: legacy template gives the legacy line",
+              payload["song"] == "LIVE - SONG")
+    finally:
+        p.stop()
 
 
 def test_worker_never_raises_on_transport_error():
@@ -330,7 +355,7 @@ def test_ingest_to_pusher_end_to_end():
         p.on_ingested(conn, out, now_playing="/b.mp3")
         payload = ft.received.get(timeout=3.0)
         check("e2e: ingest→pusher delivered the current track",
-              payload["song"] == "B - 2")
+              payload["song"] == "B | 2 | | |")
         check("e2e: no stale second delivery",
               ft.received.empty())
     finally:
@@ -351,6 +376,7 @@ if __name__ == "__main__":
     test_backlog_reconciles_to_current()
     test_backlog_without_status_takes_newest()
     test_worker_drains_to_transport()
+    test_worker_follows_format_setting()
     test_worker_never_raises_on_transport_error()
     test_drop_on_full()
     test_ingest_surfaces_only_track_starts()

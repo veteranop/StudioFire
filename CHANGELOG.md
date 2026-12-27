@@ -7,6 +7,14 @@ plain English a non-technical operator can understand.
 
 ## [Unreleased]
 
+### Changed
+- **The song title sent to the web stream now carries the full line**: artist,
+  title, album, label and ISRC, in the same format as the now-playing file
+  (Settings > Streaming). Before, the stream only got "Artist - Title", so
+  StreamGuys' song reports were missing the album, label and ISRC. If you change
+  the now-playing format in Settings, the web stream follows it. Nothing changes
+  on the air.
+
 ### Added
 - **The setup wizard now asks how you heard about StudioFire** (optional, one
   dropdown on the first screen: web search, Reddit, an AI assistant, a software
