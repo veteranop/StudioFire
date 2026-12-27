@@ -627,6 +627,18 @@ Measured (copy of live DB, root `//KDPI-Media/music/G`): relinked **3631**
 NAS; second pass re-points 0. Pure DB work + one stat per re-point; no schema change.
 Tests: `tests/test_relink_in_root.py` (32 checks) + the five named suites green.
 
+## Audit — 2026-12-26: now-playing push sends the 5-field line (TimeTrax #1246)
+`nowplaying_push` sent StreamGuys "Artist - Song" while `CurrentSong.txt` carried
+the 5-field `stream_np_format` line, so the mount title (and StreamGuys' song
+reports) lacked album, label and ISRC. The push now renders the same template as
+the now-playing file: the feeder thread reads the format once (one guarded
+settings read) and queues the raw event; the worker thread calls
+`nowplaying_file.render()` before `transport.send`, so tag reads stay off the
+feeder (design law). Empty render falls back to the journal title. No engine (P1)
+change; on update only P2 restarts. Tests: `tests/test_nowplaying_push.py`
+(47 checks, incl. a legacy-format case), `test_nowplaying_format.py`,
+`test_icecast_transport.py` green.
+
 ## Related
 - [[StudioFire/docs/2.0-Design-Decisions|2.0 Design Decisions]]
 - [[StudioFire/docs/Release-and-Branches|Release & Branches]]
