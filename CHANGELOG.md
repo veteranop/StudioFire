@@ -7,6 +7,8 @@ plain English a non-technical operator can understand.
 
 ## [Unreleased]
 
+## [1.7.6] - 2026-12-28
+
 ### Changed
 - **The song title sent to the web stream now carries the full line**: artist,
   title, album, label and ISRC, in the same format as the now-playing file
