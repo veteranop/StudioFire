@@ -7,8 +7,6 @@ plain English a non-technical operator can understand.
 
 ## [Unreleased]
 
-## [1.7.8] - 2026-12-30
-
 ### Added
 - **"Original Running Order" puts a shuffled playlist back the way you built
   it.** Shuffling changes the order for good, so there was no way back once you
@@ -19,10 +17,6 @@ plain English a non-technical operator can understand.
   is ever dropped). Shuffling again still offers the original order, and
   dragging a song into place yourself — or restoring — clears it. Nothing
   changes on the air until the song that is playing finishes.
-- **The Listeners report now includes a time chart.** Beside the hourly average/peak
-  chart and the table, it draws a line chart of the listener count over the period,
-  built from the once-a-minute samples the station takes (long ranges are averaged
-  into at most 300 points so a month still prints cleanly).
 
 ### Fixed
 - **After Shuffle, the On Air list now shows the whole running order.** The
@@ -33,6 +27,14 @@ plain English a non-technical operator can understand.
   line counts them, so you can see what is coming up before it is on air.
   Shuffling a playlist from its own page while it is the rotation on air now
   also takes effect on air straight away, instead of only on screen.
+
+## [1.7.8] - 2026-12-30
+
+### Added
+- **The Listeners report now includes a time chart.** Beside the hourly average/peak
+  chart and the table, it draws a line chart of the listener count over the period,
+  built from the once-a-minute samples the station takes (long ranges are averaged
+  into at most 300 points so a month still prints cleanly).
 
 ## [1.7.7] - 2026-12-29
 
