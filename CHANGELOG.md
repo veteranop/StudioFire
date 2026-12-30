@@ -7,6 +7,12 @@ plain English a non-technical operator can understand.
 
 ## [Unreleased]
 
+### Added
+- **The Listeners report now includes a time chart.** Beside the hourly average/peak
+  chart and the table, it draws a line chart of the listener count over the period,
+  built from the once-a-minute samples the station takes (long ranges are averaged
+  into at most 300 points so a month still prints cleanly).
+
 ## [1.7.7] - 2026-12-29
 
 ### Added

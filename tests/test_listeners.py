@@ -143,6 +143,19 @@ def main() -> int:
           str(rep["rows"])[:200])
     check("the report carries a chart",
           bool(rep["charts"]) and "<svg" in rep["charts"][0]["svg"])
+    titles = [c.get("title", "") for c in rep["charts"]]
+    check("the first chart is the listener TIMECHART (line, time on x)",
+          len(rep["charts"]) == 2 and "over time" in titles[0]
+          and "<polyline" in rep["charts"][0]["svg"]
+          and "stroke=\"#2ea043\"" in rep["charts"][0]["svg"], str(titles))
+    check("the hourly bar chart is still there", "by hour" in titles[1], str(titles))
+    check("a single-sample series charts as a dot, not an empty svg",
+          "<svg" in reports.timechart_svg([(time.time(), 3)])
+          and "<circle" in reports.timechart_svg([(time.time(), 3)]))
+    now = time.time()
+    check("timechart drops null/negative values",
+          reports.timechart_svg([(now, None), (now + 60, -1), (now + 120, 4)]) != ""
+          and reports.timechart_svg([(now, None)]) == "")
     check("the catalog lists the report",
           any(c["id"] == "listeners" for c in reports.catalog()))
     check("CSV export includes the table", "Avg listeners" in reports.to_csv(rep))
