@@ -7,6 +7,20 @@ plain English a non-technical operator can understand.
 
 ## [Unreleased]
 
+### Added
+- **Listeners on the On Air screen.** The Program Output card now shows how many
+  people are listening on the web stream right now, with the highest count seen
+  today (for example `Listeners 12 · peak 19`). It reads the stream host's own
+  status page in the background and updates about every 30 seconds. A dash means
+  the stream host is not answering — the station is unaffected. It counts
+  connected players, so a backup decoder or a test connection adds one while it
+  is connected. The stream host address is the one in Settings > Streaming.
+- **New report: Listeners — web stream audience.** Pick the dates and it builds
+  a chart of average listeners for each hour, plus a table (hour, average, peak,
+  samples). It exports to CSV and prints like the other reports. It fills in from
+  StudioFire's own samples, taken about once a minute while the station runs.
+- The built-in **Help** page explains both (On Air screen and Reports).
+
 ## [1.7.6] - 2026-12-28
 
 ### Changed

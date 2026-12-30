@@ -105,6 +105,13 @@
         leaving the studio. If the bars stop moving, no audio is playing.</td></tr>
       <tr><td><strong>Now playing</strong> + <strong>Next up</strong></td><td>The
         current track and what follows.</td></tr>
+      <tr><td><strong>Listeners</strong> (in the Program Output header)</td>
+        <td>How many people are listening on the web stream right now, and the
+        highest count seen today (<em>· peak N</em>). It comes from the stream
+        host's own status page and updates about every 30 seconds. A dash means
+        the stream host is not answering — the station is unaffected. It counts
+        connected players, so a backup decoder or a test pull adds one while it
+        is connected.</td></tr>
       <tr><td><strong>Studio health</strong> pill</td><td><strong>OK</strong> =
         the checks it names all passed. <strong>Check</strong> = something needs a
         look. <strong>FAULT</strong> = audio, the engine or the spot policy
@@ -215,8 +222,11 @@
       Pick a report, pick the dates, and it builds: <em>as aired</em> (everything,
       in order), <em>playlist airings</em>, <em>spot airings</em> (which
       underwriter, ID or PSA ran and when), <em>legal-ID hours</em> (hour by hour,
-      did the ID air), <em>play census</em>, <em>genre mix</em> and
-      <em>artist spins</em>. Each one exports CSV for Excel or an underwriter, and
+      did the ID air), <em>play census</em>, <em>genre mix</em>,
+      <em>artist spins</em> and <em>listeners</em> (average and peak people
+      listening on the web stream each hour, with a chart and a table — built
+      from the station's own samples of the stream host's status page). Each
+      one exports CSV for Excel or an underwriter, and
       opens a print layout for a PDF — the charts print with it.</p>
     <p>Because the play log is the same one the royalty report uses, the numbers
       here and the numbers you file cannot disagree. Where a figure had to be
@@ -345,7 +355,8 @@
         PC. See <a href="#default-playlist">The everyday playlist</a>.</td></tr>
       <tr><td>Clock</td><td>12-hour or 24-hour display.</td></tr>
       <tr><td>Streaming &amp; song metadata</td><td>The song titles on the website
-        player, and the live monitor of what listeners are shown. See
+        player, the live monitor of what listeners are shown, and the stream
+        host address the <strong>Listeners</strong> count and report read. See
         <a href="#streaming">Song titles &amp; streaming</a>.</td></tr>
       <tr><td>Station equipment</td><td>Pings the studio gear and shows green
         (reachable) or red (not responding). Red is your cue to call support with

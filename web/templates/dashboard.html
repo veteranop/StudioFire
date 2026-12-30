@@ -52,6 +52,9 @@
      title="Program audio level (peak, dBFS): what the players are sending to the sound card">
   <div class="vu-head">
     <span class="vu-title">Program Output</span>
+    <span class="vu-listeners" id="vu-listeners" data-zero="0"
+          title="Listeners now &middot; peak today (Icecast)">Listeners
+      <b id="ln-now">—</b><span class="vu-listeners-peak" id="ln-peak"></span></span>
     <span class="vu-state" id="vu-state">…</span>
   </div>
   <div class="vu-body">
@@ -1415,6 +1418,34 @@ async function refreshVerdict() {
     }
   } catch (e) { /* next poll — leave the last known pill */ }
 }
+async function refreshListeners() {
+  // Live audience from the stream host's status page (Grok, 2026-12-29: rides
+  // the Program Output header — stream telemetry beside stream telemetry —
+  // muted so it never competes with the ON AIR chip, the VU state or STOP).
+  const el = document.getElementById("vu-listeners");
+  if (!el) return;
+  const nowEl = document.getElementById("ln-now");
+  const peakEl = document.getElementById("ln-peak");
+  try {
+    const r = await fetch("/api/listeners", {cache: "no-store"});
+    const d = await r.json();
+    if (!r.ok || !d.ok || d.listeners == null) {
+      nowEl.textContent = "—";
+      peakEl.textContent = "";
+      el.dataset.zero = "1";
+      el.title = "Listeners now · peak today (Icecast) — " +
+        (d.error || "stream host not answering");
+      return;
+    }
+    nowEl.textContent = String(d.listeners);
+    peakEl.textContent = (d.today_peak != null) ? (" · peak " + d.today_peak) : "";
+    el.dataset.zero = (Number(d.listeners) === 0) ? "1" : "0";
+    el.title = "Listeners now · peak today (Icecast)";
+  } catch (e) {
+    nowEl.textContent = "—";
+    peakEl.textContent = "";
+  }
+}
 async function refreshTiles() {
   try {
     const tiles = await (await fetch("/api/health/tiles")).json();
@@ -1612,9 +1643,10 @@ async function refreshSkips() {
   } catch (e) { /* next poll */ }
 }
 refresh(); refreshVerdict(); refreshTiles(); refreshSchedule();
-refreshSpots(); refreshRotation(); refreshHistory(); refreshSkips();
+refreshSpots(); refreshRotation(); refreshHistory(); refreshSkips(); refreshListeners();
 setInterval(refresh, 2000);
 setInterval(refreshVerdict, 5000);
+setInterval(refreshListeners, 30000);
 setInterval(refreshSkips, 30000);
 setInterval(refreshTiles, 10000);
 setInterval(refreshSchedule, 5000);

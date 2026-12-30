@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -252,6 +253,136 @@ def probe_mount(endpoint: str, mount: str, timeout: float = 2.5) -> dict:
     return out
 
 
+# ------------------------------------------------------------ listener count
+# The On Air stat and the Listeners report read the stream host's own status
+# page (status-json.xsl) ONLY. Not probe_mount(): that one opens a real
+# connection to the stream to read an ICY block, and Icecast counts every
+# connected client as a listener — a 60-second poll through it would add a
+# phantom listener for a few seconds every minute.
+
+SAMPLE_INTERVAL_SEC = 60.0
+SAMPLE_KEEP_DAYS = 90
+
+
+def fetch_listeners(endpoint: str, mount: str = "/live",
+                    timeout: float = 3.0) -> dict:
+    """Connected listeners + the host's peak from status-json.xsl (no auth)."""
+    out = {"ok": False, "listeners": None, "peak": None, "error": None}
+    if not endpoint:
+        out["error"] = "no target URL configured"
+        return out
+    base = endpoint.rstrip("/")
+    try:
+        with urllib.request.urlopen(base + "/status-json.xsl",
+                                    timeout=timeout) as r:
+            data = json.load(r)
+        src = (data.get("icestats") or {}).get("source") or {}
+        if isinstance(src, list):            # multi-mount servers
+            src = next((s for s in src
+                        if str(s.get("listenurl") or "").endswith(mount)), {})
+        lst = src.get("listeners")
+        peak = src.get("listener_peak")
+        out["listeners"] = int(lst) if isinstance(lst, (int, float)) else None
+        out["peak"] = int(peak) if isinstance(peak, (int, float)) else None
+        out["ok"] = out["listeners"] is not None
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        out["error"] = f"status page unreachable: {exc}"
+    return out
+
+
+def record_listener_sample(conn, endpoint: str, mount: str = "/live") -> dict:
+    """One sample into listener_samples. Never raises; returns the fetch result."""
+    info = fetch_listeners(endpoint, mount)
+    if info.get("ok"):
+        try:
+            with conn:
+                conn.execute(
+                    "INSERT INTO listener_samples (ts, listeners, peak) "
+                    "VALUES (?,?,?)",
+                    (time.time(), info["listeners"], info.get("peak")))
+        except Exception:                    # noqa: BLE001 — must never hurt air
+            log.warning("listener sample insert failed", exc_info=True)
+    return info
+
+
+def listener_stats(conn, timeout: float = 3.0) -> dict:
+    """What the On Air stat shows: listeners now + today's observed peak.
+
+    today_peak = highest sample recorded today (local day); null until the
+    station has at least one sample today. host_peak is the stream host's own
+    peak-since-stream-start, reported separately and never shown as "today".
+    """
+    st = read_settings(conn)
+    out = {"ok": False, "configured": bool(st["endpoint"]), "listeners": None,
+           "today_peak": None, "host_peak": None, "samples_today": 0,
+           "source": ((st["endpoint"].rstrip("/") + st["mount"])
+                      if st["endpoint"] else ""),
+           "checked_at": time.strftime("%Y-%m-%d %H:%M:%S"), "error": None}
+    if not st["endpoint"]:
+        out["error"] = "stream host not configured"
+        return out
+    info = fetch_listeners(st["endpoint"], st["mount"], timeout)
+    out.update(ok=info["ok"], listeners=info.get("listeners"),
+               host_peak=info.get("peak"), error=info.get("error"))
+    try:
+        import datetime as _dt
+        midnight = _dt.datetime.combine(_dt.date.today(),
+                                        _dt.time.min).timestamp()
+        row = conn.execute(
+            "SELECT MAX(listeners) AS mx, COUNT(*) AS n FROM listener_samples "
+            "WHERE ts >= ?", (midnight,)).fetchone()
+        if row and row["mx"] is not None:
+            out["today_peak"] = row["mx"]
+            out["samples_today"] = row["n"] or 0
+    except Exception:                        # noqa: BLE001
+        log.debug("listener stats read failed", exc_info=True)
+    return out
+
+
+class ListenerSampler:
+    """Background thread: one sample per minute while a stream host is set.
+
+    Reads status-json.xsl only (never opens the stream — see the note above), so
+    the sample never appears as a listener itself. Failures are swallowed and
+    retried on the next tick; playout never depends on this thread.
+    """
+
+    def __init__(self, db_path: str, interval: float = SAMPLE_INTERVAL_SEC):
+        self.db_path = db_path
+        self.interval = interval
+        self._stop = threading.Event()
+
+    def start(self) -> None:
+        threading.Thread(target=self._run, name="listener-sampler",
+                         daemon=True).start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _run(self) -> None:
+        try:
+            conn = db.connect(self.db_path)
+        except Exception:                    # noqa: BLE001
+            return
+        last_prune = 0.0
+        while not self._stop.is_set():
+            try:
+                st = read_settings(conn)
+                if st["endpoint"]:
+                    record_listener_sample(conn, st["endpoint"], st["mount"])
+                if time.time() - last_prune > 6 * 3600:
+                    last_prune = time.time()
+                    cutoff = time.time() - SAMPLE_KEEP_DAYS * 86400
+                    with conn:
+                        conn.execute(
+                            "DELETE FROM listener_samples WHERE ts < ?",
+                            (cutoff,))
+            except Exception:                # noqa: BLE001
+                log.debug("listener sampler tick failed", exc_info=True)
+            if self._stop.wait(self.interval):
+                break
+
+
 def status(app, conn) -> dict:
     """Everything the monitor panel shows in one payload."""
     cfg = app.state.cfg
@@ -309,6 +440,24 @@ def register(app) -> None:
     @app.get("/api/streaming/status")
     def api_streaming_status(conn=Depends(get_conn), _=Depends(api_user)):
         return status(app, conn)
+
+    @app.get("/api/listeners")
+    def api_listeners(conn=Depends(get_conn), _=Depends(api_user)):
+        """Listeners now + today's peak from the stream host's status page.
+        Read-only and fail-soft: an unreachable host answers ok=false with the
+        numbers null, so the On Air stat shows a dash and nothing alarms."""
+        return listener_stats(conn)
+
+    # One sample a minute in the background (status page only, never a stream
+    # connection) so the Listeners report has a series and the tile has a peak.
+    sampler = ListenerSampler(app.state.cfg["db_path"])
+
+    @app.on_event("startup")
+    def _start_listener_sampler():
+        try:
+            sampler.start()
+        except Exception:                    # noqa: BLE001
+            log.warning("listener sampler failed to start", exc_info=True)
 
     @app.post("/api/streaming/settings")
     def api_streaming_save(body: dict, conn=Depends(get_conn),

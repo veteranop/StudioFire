@@ -992,6 +992,57 @@ def library_index(conn, start, end, cfg=None) -> dict:
                      "recycle bin is usually where the files are.")}
 
 
+# ------------------------------------------------------------------ report: listeners
+
+def listeners_report(conn, start: str, end: str) -> dict:
+    """How many people were listening on the web stream — hour by hour.
+
+    Source: listener_samples, recorded by the core about once a minute from the
+    stream host's own status page (Icecast status-json: connected clients).
+    Live audience estimate, NOT a unique-visitor count: a backup decoder or a
+    monitoring probe pulling the stream counts as a listener while connected.
+    """
+    lo, hi = _epoch_bounds(start, end)
+    rows = conn.execute(
+        "SELECT strftime('%Y-%m-%d %H:00', ts, 'unixepoch', 'localtime') AS hour, "
+        "       COUNT(*) AS samples, AVG(listeners) AS avg_l, "
+        "       MAX(listeners) AS max_l "
+        "FROM listener_samples WHERE ts >= ? AND ts <= ? "
+        "GROUP BY hour ORDER BY hour", (lo, hi)).fetchall()
+    series, out_rows = [], []
+    total_peak, total_samples = 0, 0
+    for r in rows:
+        avg = round(float(r["avg_l"] or 0), 1)
+        mx = int(r["max_l"] or 0)
+        total_peak = max(total_peak, mx)
+        total_samples += int(r["samples"] or 0)
+        series.append((r["hour"], avg))
+        out_rows.append({"hour": r["hour"], "avg_listeners": avg,
+                         "peak": mx, "samples": int(r["samples"] or 0)})
+    charts = []
+    if series:
+        charts.append({"title": "Average listeners by hour",
+                       "svg": bars_svg([x for x in series if x[1] > 0],
+                                       unit="listeners",
+                                       colour="#2ea043")})
+    return {
+        "id": "listeners",
+        "title": "Listeners — web stream audience",
+        "subtitle": "%s to %s — peak %d listener(s), %d sample(s)"
+                    % (start, end, total_peak, total_samples),
+        "columns": ["hour", "avg_listeners", "peak", "samples"],
+        "headers": ["Hour", "Avg listeners", "Peak", "Samples"],
+        "rows": out_rows,
+        "charts": charts,
+        "note": ("From the station's own samples of the stream host's status "
+                 "page (about one a minute) while the station is running. "
+                 "Connected clients — a backup decoder or a monitoring probe "
+                 "pulling the stream counts as a listener while connected; it is "
+                 "not a unique-visitor count. Hours with no samples are absent; "
+                 "hours averaging 0 are in the table but not drawn on the chart."),
+    }
+
+
 _RUNNERS_PENDING = ("missing-from-playlists", "library-index")
 
 
@@ -1022,6 +1073,8 @@ CATALOG = [
      "blurb": "What kind of music aired, from each file's own genre tag, with a chart. Best printed."},
     {"id": "artist-spins", "name": "Artist airplay — spins per artist (charts)",
      "blurb": "How many times each artist aired in the period, with a chart."},
+    {"id": "listeners", "name": "Listeners — web stream audience (charts)",
+     "blurb": "Average and peak listeners per hour on the web stream, sampled from the stream host's status page, with a chart and a table."},
 ]
 
 _RUNNERS = {
@@ -1036,6 +1089,7 @@ _RUNNERS = {
     "exceptions": exceptions,
     "genre-mix": genre_mix,
     "artist-spins": artist_spins,
+    "listeners": listeners_report,
 }
 
 

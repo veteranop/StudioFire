@@ -380,6 +380,21 @@ CREATE INDEX idx_tracks_path_norm
 -- play_history.extra and the reports can join the track row by path.
 ALTER TABLE queue_attribution ADD COLUMN src_path TEXT;
 """),
+    (19, """
+-- Stream audience: what the stream host's own status page said about connected
+-- listeners, sampled by the core every ~60 s (one row per sample) and pruned
+-- after 90 days. The On Air page shows "Listeners now" + today's peak from
+-- here; the Listeners report charts and tabulates it.
+-- The number is Icecast's connected-client count: a backup decoder or a
+-- monitoring probe pulling the stream counts as a listener while connected.
+CREATE TABLE IF NOT EXISTS listener_samples (
+  id        INTEGER PRIMARY KEY,
+  ts        REAL NOT NULL,
+  listeners INTEGER,
+  peak      INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_listener_samples_ts ON listener_samples(ts);
+"""),
 ]
 
 SCHEMA_VERSION = MIGRATIONS[-1][0]
