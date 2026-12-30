@@ -994,6 +994,76 @@ def library_index(conn, start, end, cfg=None) -> dict:
 
 # ------------------------------------------------------------------ report: listeners
 
+def timechart_svg(points, width=760, height=230, unit="listeners",
+                  colour="#2ea043") -> str:
+    """A time-series LINE chart as inline SVG: x = time, y = listener count.
+
+    `points` is [(epoch_seconds, value), ...]. Same rationale as bars_svg: inline
+    SVG, no plotting library, prints crisply in the browser's Print -> PDF. Null /
+    negative values are dropped; a single point is drawn as a dot. The caller
+    buckets long series so a month does not put 40k vertices in one SVG.
+    """
+    import datetime as _d
+    import math
+    pts = []
+    for t, v in points or ():
+        try:
+            tt, vv = float(t), float(v)
+        except (TypeError, ValueError):
+            continue
+        if vv == vv and vv >= 0:              # skip NaN / negative counts
+            pts.append((tt, vv))
+    if not pts:
+        return ""
+    pts.sort(key=lambda p: p[0])
+    t0, t1 = pts[0][0], pts[-1][0]
+    if t1 <= t0:                              # one point: give the axis a width
+        t0, t1 = t0 - 60.0, t1 + 60.0
+    ytop = float(math.ceil(max(v for _, v in pts))) or 1.0
+    L, R, T, B = 46, 14, 12, 28
+    pw, ph = width - L - R, height - T - B
+
+    def X(tt):
+        return L + (tt - t0) / (t1 - t0) * pw
+
+    def Y(vv):
+        return T + (1 - (vv / ytop)) * ph
+
+    parts = ['<svg class="chart" viewBox="0 0 %d %d" width="100%%" '
+             'height="%d" role="img" xmlns="http://www.w3.org/2000/svg">'
+             % (width, height, height)]
+    for frac in (0.0, 0.25, 0.5, 0.75, 1.0):
+        vv = ytop * frac
+        yy = Y(vv)
+        parts.append('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" '
+                     'stroke="currentColor" stroke-opacity=".18" '
+                     'stroke-width="1"></line>' % (L, yy, width - R, yy))
+        parts.append('<text x="%d" y="%.1f" font-size="11" '
+                     'fill="currentColor" opacity=".65" text-anchor="end">%d</text>'
+                     % (L - 6, yy + 4, int(round(vv))))
+    span = t1 - t0
+    fmt = "%m-%d %H:%M" if span > 36 * 3600 else "%H:%M"
+    for i in range(5):
+        tt = t0 + span * i / 4.0
+        lab = _d.datetime.fromtimestamp(tt).strftime(fmt)
+        anchor = "start" if i == 0 else ("end" if i == 4 else "middle")
+        parts.append('<text x="%.1f" y="%d" font-size="10.5" '
+                     'fill="currentColor" opacity=".65" text-anchor="%s">%s</text>'
+                     % (X(tt), height - 8, anchor, _xml(lab)))
+    path = " ".join("%.1f,%.1f" % (X(t), Y(v)) for t, v in pts)
+    parts.append('<polygon points="%.1f,%.1f %s %.1f,%.1f" fill="%s" '
+                 'fill-opacity=".16" stroke="none"></polygon>'
+                 % (X(pts[0][0]), Y(0), path, X(pts[-1][0]), Y(0), colour))
+    parts.append('<polyline points="%s" fill="none" stroke="%s" '
+                 'stroke-width="2" stroke-linejoin="round" '
+                 'stroke-linecap="round"></polyline>' % (path, colour))
+    if len(pts) == 1:
+        parts.append('<circle cx="%.1f" cy="%.1f" r="3" fill="%s"></circle>'
+                     % (X(pts[0][0]), Y(pts[0][1]), colour))
+    parts.append("</svg>")
+    return "".join(parts)
+
+
 def listeners_report(conn, start: str, end: str) -> dict:
     """How many people were listening on the web stream — hour by hour.
 
@@ -1019,7 +1089,25 @@ def listeners_report(conn, start: str, end: str) -> dict:
         series.append((r["hour"], avg))
         out_rows.append({"hour": r["hour"], "avg_listeners": avg,
                          "peak": mx, "samples": int(r["samples"] or 0)})
+    # Timechart: every sample in the window (bucketed to <=300 points when the
+    # range is long, so a month does not draw tens of thousands of vertices).
+    sample_rows = conn.execute(
+        "SELECT ts, listeners FROM listener_samples "
+        "WHERE ts >= ? AND ts <= ? AND listeners IS NOT NULL ORDER BY ts",
+        (lo, hi)).fetchall()
+    points = [(r["ts"], r["listeners"]) for r in sample_rows]
+    if len(points) > 300:
+        step = int(len(points) / 300) + 1
+        bucketed = []
+        for i in range(0, len(points), step):
+            chunk = points[i:i + step]
+            bucketed.append((chunk[0][0],
+                             sum(v for _, v in chunk) / len(chunk)))
+        points = bucketed
     charts = []
+    if points:
+        charts.append({"title": "Listeners over time (connected players, sampled about once a minute)",
+                       "svg": timechart_svg(points)})
     if series:
         charts.append({"title": "Average listeners by hour",
                        "svg": bars_svg([x for x in series if x[1] > 0],
@@ -1038,8 +1126,11 @@ def listeners_report(conn, start: str, end: str) -> dict:
                  "page (about one a minute) while the station is running. "
                  "Connected clients — a backup decoder or a monitoring probe "
                  "pulling the stream counts as a listener while connected; it is "
-                 "not a unique-visitor count. Hours with no samples are absent; "
-                 "hours averaging 0 are in the table but not drawn on the chart."),
+                 "not a unique-visitor count. The line chart plots the samples "
+                 "themselves (averaged into at most 300 points when the range is "
+                 "long); the hourly chart shows the average per hour. Hours with "
+                 "no samples are absent; hours averaging 0 are in the table but "
+                 "not drawn on the hourly chart."),
     }
 
 
@@ -1074,7 +1165,7 @@ CATALOG = [
     {"id": "artist-spins", "name": "Artist airplay — spins per artist (charts)",
      "blurb": "How many times each artist aired in the period, with a chart."},
     {"id": "listeners", "name": "Listeners — web stream audience (charts)",
-     "blurb": "Average and peak listeners per hour on the web stream, sampled from the stream host's status page, with a chart and a table."},
+     "blurb": "Listeners on the web stream: a time chart of the samples, an hourly average/peak chart and a table."},
 ]
 
 _RUNNERS = {

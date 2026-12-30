@@ -17,6 +17,10 @@ plain English a non-technical operator can understand.
   is ever dropped). Shuffling again still offers the original order, and
   dragging a song into place yourself — or restoring — clears it. Nothing
   changes on the air until the song that is playing finishes.
+- **The Listeners report now includes a time chart.** Beside the hourly average/peak
+  chart and the table, it draws a line chart of the listener count over the period,
+  built from the once-a-minute samples the station takes (long ranges are averaged
+  into at most 300 points so a month still prints cleanly).
 
 ### Fixed
 - **After Shuffle, the On Air list now shows the whole running order.** The
