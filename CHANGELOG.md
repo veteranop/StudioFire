@@ -7,6 +7,8 @@ plain English a non-technical operator can understand.
 
 ## [Unreleased]
 
+## [1.7.8] - 2026-12-30
+
 ### Added
 - **The Listeners report now includes a time chart.** Beside the hourly average/peak
   chart and the table, it draws a line chart of the listener count over the period,
