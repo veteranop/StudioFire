@@ -56,6 +56,9 @@
       <button class="btn btn-green btn-big" onclick="activateThis()">
         ▶ PUT ON AIR</button>
       <button class="btn" onclick="shuffleThis()" title="Play this playlist in a random order">Shuffle</button>
+      <button class="btn" id="pl-original" onclick="restoreOriginal()"
+              title="Put the songs back into the order they were in before Shuffle"
+              {% if not playlist.shuffle_keep %}style="display:none"{% endif %}>&#8617; Original Running Order</button>
       <span id="pl-shuffled-msg" class="rot-shuffled-msg"></span>
       <button class="btn" onclick="duplicateThis()">Duplicate</button>
       <button class="btn btn-red" onclick="deleteThis()">Delete playlist</button>
@@ -317,6 +320,18 @@ async function activateThis() {
   if (r.ok) location = "/";
   else alert((await r.json()).detail || "Engine did not accept the playlist");
 }
+// redraw the list in a given order without reloading the page
+function redrawOrder(ids) {
+  const byId = {};
+  for (const li of document.querySelectorAll("#items li[data-id]"))
+    byId[li.dataset.id] = li;
+  const ol = document.getElementById("items");
+  for (const id of ids) {
+    const li = byId[String(id)];
+    if (li) ol.appendChild(li);
+  }
+  refreshStats();
+}
 async function shuffleThis() {
   if (!confirm("Shuffle this playlist into a random order?")) return;
   const r = await fetch(`/api/playlists/${PID}/shuffle`, {method: "POST"});
@@ -325,22 +340,38 @@ async function shuffleThis() {
   // Show that it happened: a badge that stays, and a sentence that fades.
   const badge = document.getElementById("pl-shuffled");
   if (badge) badge.style.display = "";
+  // the order it replaced is now saved: offer the way back (John, 2026-12-29)
+  const ob = document.getElementById("pl-original");
+  if (ob) ob.style.display = d.original_available ? "" : "none";
   const msg = document.getElementById("pl-shuffled-msg");
   if (msg) {
     msg.textContent = "✓ Shuffled — the running order is now random.";
     clearTimeout(window._plShuffleMsgT);
     window._plShuffleMsgT = setTimeout(() => { msg.textContent = ""; }, 8000);
   }
-  // redraw the list in the new order without reloading the page
-  const byId = {};
-  for (const li of document.querySelectorAll("#items li[data-id]"))
-    byId[li.dataset.id] = li;
-  const ol = document.getElementById("items");
-  for (const id of d.item_ids) {
-    const li = byId[String(id)];
-    if (li) ol.appendChild(li);
+  redrawOrder(d.item_ids || []);
+}
+// "Original Running Order": put the songs back the way they were before
+// Shuffle (John, 2026-12-29 - "a toggle switch ... to return to that").
+async function restoreOriginal() {
+  if (!confirm("Put this playlist back into its original running order?")) return;
+  const r = await fetch(`/api/playlists/${PID}/shuffle/original`, {method: "POST"});
+  if (!r.ok) {
+    alert((await r.json()).detail || "Could not restore the original order");
+    return;
   }
-  refreshStats();
+  const d = await r.json();
+  redrawOrder(d.item_ids || []);
+  const badge = document.getElementById("pl-shuffled");
+  if (badge) badge.style.display = "none";
+  const ob = document.getElementById("pl-original");
+  if (ob) ob.style.display = "none";
+  const msg = document.getElementById("pl-shuffled-msg");
+  if (msg) {
+    msg.textContent = "✓ Original running order restored.";
+    clearTimeout(window._plShuffleMsgT);
+    window._plShuffleMsgT = setTimeout(() => { msg.textContent = ""; }, 8000);
+  }
 }
 async function duplicateThis() {
   const copy = prompt("Name for the copy:", PNAME + " (copy)");

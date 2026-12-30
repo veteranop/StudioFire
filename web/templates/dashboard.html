@@ -199,6 +199,9 @@
       <span id="rot-shuffled-msg" class="rot-shuffled-msg"></span>
       <button class="btn btn-sm" id="rot-shuffle" onclick="shuffleRotation()"
               title="Play this playlist in a random order" disabled>Shuffle</button>
+      <button class="btn btn-sm" id="rot-original" onclick="originalRotation()"
+              style="display:none"
+              title="Put the songs back into the order they were in before Shuffle">&#8617; Original order</button>
     </div>
     <input type="text" id="rot-search" class="rot-search" autocomplete="off"
            placeholder="Search this playlist…" oninput="renderRotation()">
@@ -1080,6 +1083,8 @@ let rotScrolledAt = 0;     // when the user last scrolled (suppress auto-scroll)
 let rotIsShow = false;     // a show is on air -> list is read-only
 let rotName = null;        // playlist/show name, for the Now Playing card
 let rotTiming = null;      // song count / run time / time left (server)
+let rotShuffled = false;   // the order on air came from Shuffle
+let rotOriginal = false;   // ... and the order it replaced is still saved
 
 async function refreshRotation() {
   try {
@@ -1121,8 +1126,14 @@ async function refreshRotation() {
     // on air (read-only then) and when nothing is on air at all.
     const shBtn = document.getElementById("rot-shuffle");
     if (shBtn) shBtn.disabled = !!d.is_show || !d.playlist;
+    rotShuffled = !!(d.playlist && d.playlist.shuffled_at);
+    rotOriginal = !!(d.playlist && d.playlist.original_available);
+    // "Original order" is offered while the station is playing a shuffled
+    // order AND the order it replaced is still saved (John, 2026-12-29).
+    const origBtn = document.getElementById("rot-original");
+    if (origBtn) origBtn.style.display = (rotShuffled && rotOriginal) ? "" : "none";
     const sig = rotItems.map(i => i.id).join(",") + "|" + rotNowId +
-                "|" + rotIsShow;
+                "|" + rotIsShow + "|" + (rotShuffled ? "s" : "");
     // Also draw when the list still holds its "loading…" placeholder: the very
     // first poll could be skipped (a drag, or a poll that arrived while busy),
     // and then the panel stayed on "loading…" until something else forced a
@@ -1152,8 +1163,17 @@ function renderRotation() {
   // the DOM, just display:none, so drag-reorder still has the full order). The
   // on-air song is pinned to the top (sticky). Searching shows everything.
   const nowIdx = filtering ? -1 : rotItems.findIndex(it => it.id === rotNowId);
+  // A shuffled order is not a pass in progress. Shuffle reorders the WHOLE
+  // list, so the songs listed before the one on air have not played — they
+  // come round after the end of the list. Show the running order starting at
+  // what is on air and wrapping round to the top, instead of hiding them
+  // (John, 2026-12-29: after Shuffle the On Air list "only shows you what's
+  // playing immediately next").
+  const wrap = !filtering && rotShuffled && nowIdx > 0;
+  const view = wrap ? rotItems.slice(nowIdx).concat(rotItems.slice(0, nowIdx))
+                    : rotItems;
   let shown = 0;
-  rotItems.forEach((it, i) => {
+  view.forEach((it, i) => {
     if (filtering && !it.title.toLowerCase().includes(q)) return;
     if (it.item_type === "insert") {   // a cued one-off (library or spot)
       shown++;
@@ -1174,7 +1194,7 @@ function renderRotation() {
       return;
     }
     const isNow = it.id === rotNowId;
-    const played = nowIdx > 0 && i < nowIdx;    // already aired this pass
+    const played = !wrap && nowIdx > 0 && i < nowIdx;   // already aired this pass
     if (!played) shown++;
     const li = document.createElement("li");
     li.className = "qitem" + (isNow ? " qnow" : "") + (played ? " qplayed" : "") +
@@ -1216,6 +1236,10 @@ function renderRotation() {
     ol.insertAdjacentHTML("afterbegin",
       "<li class='muted rot-hint'>" + shown + " match(es) — clear search to " +
       "drag-reorder</li>");
+  else if (wrap)
+    ol.insertAdjacentHTML("afterbegin",
+      "<li class='muted rot-hint'>Shuffled — the whole list plays in this " +
+      "order starting from what is on air, then loops back to the top.</li>");
   else if (rotIsShow)
     ol.insertAdjacentHTML("afterbegin",
       "<li class='muted rot-hint'>A show is on air — drag / remove to edit it " +
@@ -1251,6 +1275,27 @@ async function shuffleRotation() {
   const badge = document.getElementById("rot-shuffled");
   if (badge) badge.style.display = "";
   rotSig = "";            // force a redraw in the new order
+  refreshRotation();
+}
+async function originalRotation() {
+  if (rotIsShow || !rotPid) return;   // button is hidden in these cases
+  if (!(await confirmBox("Put this playlist back into its original running order?\n\n" +
+               "The order on air returns to what it was before Shuffle, " +
+               "after the song that is playing.", "Original order")))
+    return;
+  const r = await fetch("/api/rotation/original", {method: "POST"});
+  if (!r.ok) {
+    toast((await r.json().catch(() => ({}))).detail ||
+          "Could not restore the original order");
+    return;
+  }
+  const msg = document.getElementById("rot-shuffled-msg");
+  if (msg) {
+    msg.textContent = "\u2713 Original running order restored.";
+    clearTimeout(window._rotShuffleMsgT);
+    window._rotShuffleMsgT = setTimeout(() => { msg.textContent = ""; }, 8000);
+  }
+  rotSig = "";            // force a redraw in the restored order
   refreshRotation();
 }
 async function finishRotDrag(li) {

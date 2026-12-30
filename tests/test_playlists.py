@@ -97,6 +97,42 @@ def main():
     empty = pl.create_playlist(conn, "Empty Shuffle")
     check("empty shuffle returns []", pl.shuffle_items(conn, empty) == [])
 
+    # ---- "Original Running Order": Shuffle keeps the order it replaced
+    # (John, 2026-12-29: "a toggle switch ... that said 'Original Running
+    # Order' to return to that if desired") ----
+    op = pl.create_playlist(conn, "Original Order")
+    oids = [pl.add_item(conn, op, "file", rf"C:\music\o{i}.mp3", f"o{i}")
+            for i in range(6)]
+    check("no original order saved before any shuffle",
+          pl.shuffle_keep(conn, op) is None)
+    check("nothing to restore before a shuffle",
+          pl.restore_original_order(conn, op) is None)
+    pl.shuffle_items(conn, op, rng=_rnd.Random(7))
+    check("shuffle saves the order it replaced",
+          pl.shuffle_keep(conn, op) == oids)
+    first_draw = [i["id"] for i in pl.get_items(conn, op)]
+    pl.shuffle_items(conn, op, rng=_rnd.Random(8))
+    check("a second shuffle still offers the ORIGINAL order (not the last draw)",
+          pl.shuffle_keep(conn, op) == oids
+          and [i["id"] for i in pl.get_items(conn, op)] != first_draw)
+    added = pl.add_item(conn, op, "file", r"C:\music\o9.mp3", "o9")
+    gone = pl.get_items(conn, op)[0]["id"]          # removed after the shuffle
+    pl.remove_item(conn, op, gone)
+    back = pl.restore_original_order(conn, op)
+    check("restore puts the original order back (new item kept on the end, "
+          "removed item skipped)",
+          back == [i for i in oids if i != gone] + [added])
+    check("restore persists the original order",
+          [i["id"] for i in pl.get_items(conn, op)] == back)
+    check("restore clears the shuffled marker + the saved order",
+          pl.shuffled_at(conn, op) is None and pl.shuffle_keep(conn, op) is None)
+    check("nothing left to restore after a restore",
+          pl.restore_original_order(conn, op) is None)
+    pl.shuffle_items(conn, op, rng=_rnd.Random(9))
+    pl.reorder_items(conn, op, [i["id"] for i in pl.get_items(conn, op)][::-1])
+    check("a manual reorder throws away the saved original order",
+          pl.shuffle_keep(conn, op) is None)
+
     dup = pl.duplicate_playlist(conn, pid, "Morning Drive (copy)")
     check("duplicate copies items",
           [i["title"] for i in pl.get_items(conn, dup)] == ["C", "A", "B"])
@@ -207,6 +243,21 @@ def main():
           after == r.json()["item_ids"])
     check("API shuffle 404 unknown playlist",
           client.post("/api/playlists/9999/shuffle").status_code == 404)
+    check("API shuffle says an original order is now saved",
+          r.json().get("original_available") is True)
+    r2 = client.post(f"/api/playlists/{spid}/shuffle/original")
+    check("API restore-original 200 + puts the pre-shuffle order back",
+          r2.status_code == 200 and r2.json()["item_ids"] == before)
+    check("API restore-original persists",
+          [i["id"] for i in client.get(f"/api/playlists/{spid}").json()["items"]]
+          == before)
+    check("API restore-original clears the shuffled state",
+          r2.json()["shuffled_at"] is None
+          and r2.json().get("original_available") is False)
+    check("API restore-original with nothing saved -> 409",
+          client.post(f"/api/playlists/{spid}/shuffle/original").status_code == 409)
+    check("API restore-original 404 unknown playlist",
+          client.post("/api/playlists/9999/shuffle/original").status_code == 404)
     client.delete(f"/api/playlists/{spid}")   # keep later backup counts stable
 
     # ---- ZaraRadio .lst import

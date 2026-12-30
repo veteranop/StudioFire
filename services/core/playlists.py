@@ -14,6 +14,7 @@ local file paths.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import random
@@ -465,9 +466,10 @@ def reorder_items(conn: sqlite3.Connection, pid: int,
                 "WHERE id = ? AND playlist_id = ?", (pos, item_id, pid))
         _renumber(conn, pid)
         # A manual reorder means the order is the operator's, not ours — the
-        # "Shuffled" badge must stop claiming otherwise.
-        conn.execute("UPDATE playlists SET updated_at = ?, shuffled_at = NULL "
-                     "WHERE id = ?", (time.time(), pid))
+        # "Shuffled" badge must stop claiming otherwise, and the order saved
+        # for "Original Running Order" is no longer the one to go back to.
+        conn.execute("UPDATE playlists SET updated_at = ?, shuffled_at = NULL, "
+                     "shuffle_keep = NULL WHERE id = ?", (time.time(), pid))
 
 
 def shuffle_items(conn: sqlite3.Connection, pid: int,
@@ -481,14 +483,24 @@ def shuffle_items(conn: sqlite3.Connection, pid: int,
     (John, 2026-10-28: "it usually doesn't show me a box ... so I don't think it
     works"). A one-item playlist is stamped too: the operator pressed the
     button and is entitled to see that it registered.
+
+    Also saves the order this playlist had BEFORE the first shuffle (in
+    `shuffle_keep`), so the operator can put it back — the "Original Running
+    Order" control (John, 2026-12-29). Shuffling again keeps the FIRST saved
+    order: the thing an operator wants back is the list they built, not the
+    previous random draw.
     """
     ids = [i["id"] for i in get_items(conn, pid)]
+    before = list(ids)                 # the order to come back to
+    kept = shuffle_keep(conn, pid)     # ... or one already saved by a shuffle
     if len(ids) > 1:
         (rng or random).shuffle(ids)
         reorder_items(conn, pid, ids)
+    keep = kept or before
     with conn:
-        conn.execute("UPDATE playlists SET shuffled_at = ? WHERE id = ?",
-                     (time.time(), pid))
+        conn.execute("UPDATE playlists SET shuffled_at = ?, shuffle_keep = ? "
+                     "WHERE id = ?",
+                     (time.time(), json.dumps(keep) if keep else None, pid))
     return ids
 
 
@@ -497,6 +509,45 @@ def shuffled_at(conn: sqlite3.Connection, pid: int):
     row = conn.execute("SELECT shuffled_at FROM playlists WHERE id = ?",
                        (pid,)).fetchone()
     return row["shuffled_at"] if row else None
+
+
+def shuffle_keep(conn: sqlite3.Connection, pid: int):
+    """The item-id order this playlist had BEFORE Shuffle, or None when there
+    is nothing saved to go back to (never shuffled, or cleared since). Kept
+    across repeat shuffles and cleared by a restore or a manual reorder."""
+    row = conn.execute("SELECT shuffle_keep FROM playlists WHERE id = ?",
+                       (pid,)).fetchone()
+    raw = row["shuffle_keep"] if row else None
+    if not raw:
+        return None
+    try:
+        ids = json.loads(raw)
+    except ValueError:
+        return None
+    return [int(i) for i in ids] if isinstance(ids, list) else None
+
+
+def restore_original_order(conn: sqlite3.Connection, pid: int):
+    """Put the playlist back into the order it had before Shuffle — the
+    "Original Running Order" control (John, 2026-12-29). Returns the restored
+    item-id order, or None when there is nothing saved to go back to.
+
+    A restore never drops or duplicates a song: a kept id whose item has since
+    been removed is skipped, and anything added after the shuffle goes on the
+    end. Clears `shuffled_at` and the saved order (reorder_items does both) —
+    the order is the operator's own again."""
+    keep = shuffle_keep(conn, pid)
+    if keep is None:
+        return None
+    current = [i["id"] for i in get_items(conn, pid)]
+    have = set(current)
+    restored = [i for i in keep if i in have]
+    taken = set(restored)
+    restored += [i for i in current if i not in taken]
+    if not restored:
+        return None
+    reorder_items(conn, pid, restored)
+    return restored
 
 
 def _renumber(conn: sqlite3.Connection, pid: int) -> None:
@@ -879,6 +930,21 @@ def register(app: FastAPI) -> None:
         except Exception:  # noqa: BLE001 — saving the file is never critical
             log.exception("playlist .lst save failed (pid %s)", pid)
 
+    def _resync_if_on_air(conn, pid):
+        """A Shuffle / restore on the playlist that IS the active rotation has
+        to reach the air chain too. The On Air list is read from the playlist,
+        so without this the screen would show the new order while the feeder
+        still played the old one. Best-effort: the edit is already saved."""
+        feeder = getattr(app.state, "feeder", None)
+        base = coredb.get_setting(conn, "active_playlist_id")
+        if feeder is None or not base:
+            return
+        try:
+            if int(base) == int(pid):
+                feeder.resync_rotation(conn)
+        except Exception:  # noqa: BLE001 — never fail the edit over the air sync
+            log.exception("resync after playlist edit failed (pid %s)", pid)
+
     @app.get("/api/playlists")
     def api_list(conn=Depends(get_conn), _=Depends(api_user)):
         return list_playlists(conn)
@@ -1038,12 +1104,30 @@ def register(app: FastAPI) -> None:
     @app.post("/api/playlists/{pid}/shuffle")
     def api_shuffle(pid: int, conn=Depends(get_conn), _=Depends(api_user)):
         """Shuffle the playlist into a random order (the Shuffle button).
-        Returns the new item-id order so the page can redraw without a reload."""
+        Returns the new item-id order so the page can redraw without a reload,
+        and whether an original order is now saved to go back to."""
         _playlist_or_404(conn, pid)
         ids = shuffle_items(conn, pid)
         _sync(conn, pid)          # the .lst file follows the new order
+        _resync_if_on_air(conn, pid)
         return {"ok": True, "item_ids": ids,
-                "shuffled_at": shuffled_at(conn, pid)}
+                "shuffled_at": shuffled_at(conn, pid),
+                "original_available": shuffle_keep(conn, pid) is not None}
+
+    @app.post("/api/playlists/{pid}/shuffle/original")
+    def api_shuffle_original(pid: int, conn=Depends(get_conn),
+                             _=Depends(api_user)):
+        """Put the songs back into the order they were in before Shuffle —
+        the "Original Running Order" control (John, 2026-12-29)."""
+        _playlist_or_404(conn, pid)
+        ids = restore_original_order(conn, pid)
+        if ids is None:
+            raise HTTPException(409, "no earlier order to go back to")
+        _sync(conn, pid)
+        _resync_if_on_air(conn, pid)
+        return {"ok": True, "item_ids": ids,
+                "shuffled_at": shuffled_at(conn, pid),
+                "original_available": False}
 
     def _music_root() -> str:
         root = (app.state.cfg.get("nas_music_root") or "").strip()

@@ -652,6 +652,30 @@ def main():
               bool(r.json().get("shuffled_at")))
         check("rotation payload carries the shuffled state",
               client.get("/api/rotation").json()["playlist"].get("shuffled_at"))
+        check("rotation shuffle offers the original order back",
+              r.json().get("original_available") is True
+              and client.get("/api/rotation").json()["playlist"].get(
+                  "original_available") is True)
+        # a shuffled order has no "already played" part: every other song is
+        # still ahead before anything repeats (John, 2026-12-29)
+        check("shuffled rotation counts the wrapped songs as still to come",
+              client.get("/api/rotation").json()["timing"]["songs_after_now"]
+              == 3)
+        # "Original Running Order": put the pre-shuffle order back on air
+        r = client.post("/api/rotation/original")
+        check("rotation restore-original accepted", r.status_code == 200)
+        check("rotation restore-original puts the pre-shuffle order back",
+              r.json()["item_ids"] == before_shuffle
+              and [i["id"] for i in pl.get_items(conn, pid)] == before_shuffle)
+        check("rotation restore-original clears the shuffled state",
+              r.json()["shuffled_at"] is None
+              and not client.get("/api/rotation").json()["playlist"].get(
+                  "shuffled_at"))
+        check("still on air after restore-original (re-synced, not dead)",
+              engine.status().get("now_playing")
+              and not engine.status().get("emergency_mode"))
+        check("rotation restore-original with nothing saved -> 409",
+              client.post("/api/rotation/original").status_code == 409)
 
         # remove a song that isn't the one playing -> saved + re-synced
         now_item = client.get("/api/rotation").json()["now_item_id"]
