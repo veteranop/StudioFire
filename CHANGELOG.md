@@ -7,6 +7,27 @@ plain English a non-technical operator can understand.
 
 ## [Unreleased]
 
+### Added
+- **"Original Running Order" puts a shuffled playlist back the way you built
+  it.** Shuffling changes the order for good, so there was no way back once you
+  had pressed it. Now the order the playlist had before the shuffle is kept:
+  the playlist page and the On Air screen show an **↩ Original Running Order**
+  button whenever the order on air came from Shuffle, and pressing it puts the
+  songs back exactly as they were (songs added since stay on the end; nothing
+  is ever dropped). Shuffling again still offers the original order, and
+  dragging a song into place yourself — or restoring — clears it. Nothing
+  changes on the air until the song that is playing finishes.
+
+### Fixed
+- **After Shuffle, the On Air list now shows the whole running order.** The
+  list hid every song listed before the one on air, on the assumption those had
+  already played this pass — but Shuffle reorders the whole list, so those
+  songs are still to come (after the end of the list). The On Air list now
+  starts at what is on air and wraps round to the top, and the "songs left"
+  line counts them, so you can see what is coming up before it is on air.
+  Shuffling a playlist from its own page while it is the rotation on air now
+  also takes effect on air straight away, instead of only on screen.
+
 ## [1.7.7] - 2026-12-29
 
 ### Added

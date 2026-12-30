@@ -395,6 +395,17 @@ CREATE TABLE IF NOT EXISTS listener_samples (
 );
 CREATE INDEX IF NOT EXISTS idx_listener_samples_ts ON listener_samples(ts);
 """),
+    (20, """
+-- The running order a playlist had BEFORE Shuffle, saved as a JSON array of
+-- playlist_items ids, NULL when there is nothing to go back to. Shuffle is a
+-- permanent edit to the playlist (it rewrites the order and the .lst mirror),
+-- so an operator who preferred the list they built had no way back
+-- (John, 2026-12-29: a control that said "Original Running Order" to return to
+-- that if desired). shuffle_items() fills it on the FIRST shuffle and keeps it
+-- across repeat shuffles; a restore or a manual reorder clears it together
+-- with shuffled_at.
+ALTER TABLE playlists ADD COLUMN shuffle_keep TEXT;
+"""),
 ]
 
 SCHEMA_VERSION = MIGRATIONS[-1][0]

@@ -1650,15 +1650,22 @@ def register(app: FastAPI) -> None:
                                 "duration": dur or None})
                 return out
 
-            def _timing(items):
+            def _timing(items, wraps=False):
                 """Song count, total run time, and how much is left AFTER the
                 on-air song (the page adds the on-air song's own time left).
                 A rotation loops forever, so 'left' means left in this pass.
-                `*_unknown` = songs with no known length (not in the sums)."""
+                `*_unknown` = songs with no known length (not in the sums).
+
+                `wraps` = the order came from Shuffle. A shuffle reorders the
+                WHOLE list, so the songs before the one on air have not played
+                — they come round after the end of the list, and every other
+                song is still ahead before anything repeats (John, 2026-12-29)."""
                 songs = [i for i in items if i["item_type"] != "insert"]
                 at = next((k for k, i in enumerate(songs)
                            if i["id"] == now_item_id), None)
                 after = songs[at + 1:] if at is not None else []
+                if wraps and at is not None:
+                    after = after + songs[:at]
                 return {"count": len(songs),
                         "total_sec": round(sum(i["duration"] or 0
                                                for i in songs), 1),
@@ -1710,9 +1717,12 @@ def register(app: FastAPI) -> None:
             items = _fmt(pl.get_items(conn, row["id"]),
                          pl.item_durations(conn, row["id"]))
             return {"playlist": {"id": row["id"], "name": row["name"],
-                                 "shuffled_at": row["shuffled_at"]},
+                                 "shuffled_at": row["shuffled_at"],
+                                 "original_available":
+                                     pl.shuffle_keep(conn, row["id"])
+                                     is not None},
                     "is_show": False, "now_item_id": now_item_id,
-                    "timing": _timing(items),
+                    "timing": _timing(items, wraps=bool(row["shuffled_at"])),
                     "items": _with_inserts(items)}
 
     @app.get("/api/history")
@@ -1776,7 +1786,27 @@ def register(app: FastAPI) -> None:
         ids = pl.shuffle_items(conn, pid)
         feeder.resync_rotation(conn)
         return {"ok": True, "item_ids": ids,
-                "shuffled_at": pl.shuffled_at(conn, pid)}
+                "shuffled_at": pl.shuffled_at(conn, pid),
+                "original_available": pl.shuffle_keep(conn, pid) is not None}
+
+    @app.post("/api/rotation/original")
+    def api_rotation_original(conn=Depends(get_conn), _=Depends(api_user)):
+        """Put the on-air rotation back into the order it had before Shuffle —
+        the "Original Running Order" control beside Shuffle (John, 2026-12-29).
+        Same rules as Shuffle: a permanent edit to the active playlist,
+        re-synced so it takes effect after the song that is playing, and
+        refused while a show is on air."""
+        if feeder._load_state(conn).get("show"):
+            raise HTTPException(409, "a show is on air — the rotation returns "
+                                     "to its original order when it ends")
+        pid = _active_pid(conn)
+        ids = pl.restore_original_order(conn, pid)
+        if ids is None:
+            raise HTTPException(409, "no earlier order to go back to")
+        feeder.resync_rotation(conn)
+        return {"ok": True, "item_ids": ids,
+                "shuffled_at": pl.shuffled_at(conn, pid),
+                "original_available": False}
 
     @app.post("/api/rotation/remove")
     def api_rotation_remove(body: dict, conn=Depends(get_conn),
