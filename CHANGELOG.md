@@ -7,6 +7,8 @@ plain English a non-technical operator can understand.
 
 ## [Unreleased]
 
+## [1.7.9] - 2026-12-30
+
 ### Added
 - **"Original Running Order" puts a shuffled playlist back the way you built
   it.** Shuffling changes the order for good, so there was no way back once you
