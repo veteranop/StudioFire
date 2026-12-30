@@ -7,6 +7,8 @@ plain English a non-technical operator can understand.
 
 ## [Unreleased]
 
+## [1.7.7] - 2026-12-29
+
 ### Added
 - **Listeners on the On Air screen.** The Program Output card now shows how many
   people are listening on the web stream right now, with the highest count seen
