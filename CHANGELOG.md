@@ -8,6 +8,14 @@ plain English a non-technical operator can understand.
 ## [Unreleased]
 
 ### Fixed
+- **SoundExchange report: the header row now uses SoundExchange's own column
+  names.** In the headed layout the column-name line (row 14) used our wording
+  ("Service Name", "Category Transmission Code", ...) and Licensee Direct
+  rejected the upload with "Headers do not match any supported format". It now
+  writes the names SoundExchange's own Report of Use template exports —
+  NAME_OF_SERVICE, TRANSMISSION_CATEGORY, FEATURED_ARTIST,
+  SOUND_RECORDING_TITLE, ISRC, ALBUM_TITLE, MARKETING_LABEL,
+  ACTUAL_TOTAL_PERFORMANCES (and the listening-hours trio in that mode).
 - **SoundExchange report: the performances column is now always a whole number.**
   Averaging the listener count over a song's airing can produce a fraction
   (e.g. 20.2) and that was written straight into the filing; the column is a

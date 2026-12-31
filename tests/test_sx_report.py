@@ -124,7 +124,7 @@ def test_headerless_format():
     cells = first.split("|")
     check("eight columns in the 370.4 order", len(cells) == 8)
     check("strings are caret-wrapped, numbers are bare",
-          cells[0] == "^Drop In Radio, Inc.^" and cells[1] == "B"
+          cells[0] == "^Drop In Radio, Inc.^" and cells[1] == "^B^"
           and cells[7] == "30")
     check("ISRC normalised (hyphens stripped, upper-case)",
           cells[4] == "^USABC1234567^")
@@ -150,8 +150,11 @@ def test_headered_format():
     check("headered: line 11 is the text indicator", lines[10] == "^")
     check("headered: line 12 is the delimiter", lines[11] == "|")
     check("headered: line 13 is blank", lines[12] == "")
-    check("headered: line 14 carries the column names",
-          lines[13].startswith("^Service Name^|^Category"))
+    check("headered: line 14 carries SoundExchange's template column names",
+          lines[13] == "^NAME_OF_SERVICE^|^TRANSMISSION_CATEGORY^|"
+                       "^FEATURED_ARTIST^|^SOUND_RECORDING_TITLE^|^ISRC^|"
+                       "^ALBUM_TITLE^|^MARKETING_LABEL^|"
+                       "^ACTUAL_TOTAL_PERFORMANCES^")
     check("headered: contact block present",
           lines[1] == "Pat Doe" and lines[5] == "pat@example.org")
     check("headered: every header line <= 255 chars",

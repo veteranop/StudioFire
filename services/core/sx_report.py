@@ -94,6 +94,27 @@ FILING_COLUMNS = {
             "Play Frequency"],
 }
 
+# The report-header row in a headered filing uses the column names SoundExchange's
+# own Report of Use template exports (Licensee Direct matches its uploaders on
+# these): NAME_OF_SERVICE, TRANSMISSION_CATEGORY, FEATURED_ARTIST,
+# SOUND_RECORDING_TITLE, ISRC, ALBUM_TITLE, MARKETING_LABEL,
+# ACTUAL_TOTAL_PERFORMANCES (+ the ATH trio). The CFR only says "Report header
+# (Featured Artist, Sound Recording Title, etc.)", so the template's spelling is
+# the one the portal recognises.
+SX_HEADER_NAMES = {
+    "Service Name": "NAME_OF_SERVICE",
+    "Category Transmission Code": "TRANSMISSION_CATEGORY",
+    "Featured Artist": "FEATURED_ARTIST",
+    "Sound Recording Title": "SOUND_RECORDING_TITLE",
+    "ISRC": "ISRC",
+    "Album Title": "ALBUM_TITLE",
+    "Marketing Label": "MARKETING_LABEL",
+    "Actual Total Performances": "ACTUAL_TOTAL_PERFORMANCES",
+    "Aggregate Tuning Hours": "AGGREGATE_TUNING_HOURS",
+    "Channel or Program Name": "CHANNEL_OR_PROGRAM_NAME",
+    "Play Frequency": "PLAY_FREQUENCY",
+}
+
 SX_COLUMNS = [
     "Service Name",
     "Category Transmission Code",
@@ -859,8 +880,9 @@ def write_filing(path: str, rows: list, mode: str, cfg: dict,
     service, service_notes = _service_field(cfg)
     verify.extend(service_notes)
     category = str(cfg.get("category") or CATEGORY_CODE_DEFAULT).upper()
-    verify.append("Category Transmission Code written as the bare letter %r — "
-                  "confirm it matches how the station is licensed" % category)
+    verify.append("Category Transmission Code written as the single letter %r, "
+                  "caret-wrapped like SoundExchange's own template — confirm it "
+                  "matches how the station is licensed" % category)
     if mode == "sample_ath" and rows and rows[0].get("ath") is not None:
         verify.append("Aggregate Tuning Hours repeated on every row — supply "
                       "the figure from your stream host's report")
@@ -878,12 +900,13 @@ def write_filing(path: str, rows: list, mode: str, cfg: dict,
                          generated.strftime("%Y%m%d"), str(len(rows)),
                          TEXT_IND, DELIMITER, ""]
         header_lines.append(DELIMITER.join(
-            enc(c, notes, "column name") for c in columns))
+            enc(SX_HEADER_NAMES.get(c, c), notes, "column name")
+            for c in columns))
 
     out_lines: list[str] = []
     for r in rows:
         cells = [enc(service, notes, "service name"),
-                 bare(category)]
+                 enc(category, notes, "category")]
         cells.append(enc(r["artist"], notes, "artist %r" % r["title"][:40]))
         cells.append(enc(r["title"], notes, "title"))
         isrc_val, isrc_warn = normalize_isrc(r.get("isrc"))
