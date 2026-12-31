@@ -898,7 +898,7 @@ def write_filing(path: str, rows: list, mode: str, cfg: dict,
                              "channel name"))
             cells.append(bare(r.get("plays"), 0))
         else:
-            cells.append(bare(r.get("performances")
+            cells.append(bare(int(round(float(r["performances"])))
                               if r.get("listener_complete") else None))
         out_lines.append(DELIMITER.join(cells))
 
@@ -923,8 +923,8 @@ def write_review_csv(path: str, rows: list, mode: str, cfg: dict) -> int:
                 line += [bare(r.get("ath")), cfg.get("channel_name") or service,
                          r.get("plays")]
             else:
-                line += [bare(r.get("performances"))
-                         if r.get("listener_complete") else ""]
+                line += [bare(int(round(float(r["performances"])))
+                              if r.get("listener_complete") else "")]
             w.writerow(line)
     return len(rows)
 

@@ -15,6 +15,7 @@ Covers the things that would silently produce a WRONG report:
 
 Run: python tests/test_sx_report.py
 """
+import csv
 import datetime as dt
 import os
 import sys
@@ -246,6 +247,24 @@ def test_main_refuses_without_service_name():
         core_config.load_config = real
 
 
+def test_atp_written_as_whole_number():
+    """A mean-listener sum is a float; the filing demands a count (370.4(d)(2)(vi))."""
+    out = tempfile.mkdtemp(prefix="sf-sx-atp-")
+    path = os.path.join(out, "f.txt")
+    rows = [{"artist": "A", "title": "T", "isrc": "", "album": "Al",
+             "label": "L", "plays": 3, "performances": 20.2,
+             "listener_complete": True, "ath": None}]
+    sx_report.write_filing(path, rows, "census_atp", _cfg(), *_period(),
+                           dt.datetime(2026, 12, 30), False)
+    cell = open(path, "rb").read().decode("ascii").rstrip("\r\n").split("|")[7]
+    check("ATP is written as a whole number, never a decimal", cell == "20")
+    p_csv = os.path.join(out, "r.csv")
+    sx_report.write_review_csv(p_csv, rows, "census_atp", _cfg())
+    rr = list(csv.DictReader(open(p_csv, encoding="utf-8-sig")))
+    check("review CSV ATP is a whole number too",
+          rr[0]["Actual Total Performances"] == "20")
+
+
 def test_custom_range():
     start, end_excl = sx_report.custom_range("2026-12-17", "2026-12-30")
     check("custom range: starts at local midnight of the From date",
@@ -425,6 +444,7 @@ def main():
     test_main_refuses_without_service_name()
     test_custom_range()
     test_listener_series_db()
+    test_atp_written_as_whole_number()
 
     print(f"\nPASS {passed} checks")
     return 0

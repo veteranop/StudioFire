@@ -7,6 +7,13 @@ plain English a non-technical operator can understand.
 
 ## [Unreleased]
 
+### Fixed
+- **SoundExchange report: the performances column is now always a whole number.**
+  Averaging the listener count over a song's airing can produce a fraction
+  (e.g. 20.2) and that was written straight into the filing; the column is a
+  count, so it is now rounded to the nearest whole number in both the filing
+  file and the review CSV.
+
 ### Added
 - **The SoundExchange report takes any date range, and the performances column
   fills itself in from the listener counts StudioFire now records.** The
