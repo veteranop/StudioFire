@@ -47,6 +47,7 @@ jobs:
             "test_core_foundation",
             "test_db_backup",
             "test_duplicates",
+            "test_emergency_cache",
             "test_indexer",
             "test_journal",
             "test_library_health",

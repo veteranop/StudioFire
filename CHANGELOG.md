@@ -8,6 +8,21 @@ plain English a non-technical operator can understand.
 ## [Unreleased]
 
 ### Fixed
+- **Restarting StudioFire no longer sits for minutes before it plays.**
+  After a restart the On Air screen could say "Audio engine is not responding
+  — check the on-air PC" for a couple of minutes (2 m 38 s on the KDPI box on
+  30 Dec) when nothing was actually wrong: the engine re-checked every clip in
+  the emergency folder one at a time on every start, and a full folder is
+  200+ clips. Those checks are now remembered between starts, and a clip is
+  only checked again when the file itself changes, so the engine is back in
+  seconds.
+- **Skip while the station is off air no longer shows a song that is not
+  playing.** Pressing Skip while stopped (or while holding after "Stop after
+  current Song") moved the queue on and put the next song up as Now Playing
+  although the station stayed off air — a fresh title at 0:00 that never
+  moved, which reads as a frozen app. The next item is still staged ready for
+  Go — On Air, and the hold is now recorded in the play journal the same way
+  a Stop-after hold is.
 - **SoundExchange report: the header row now uses SoundExchange's own column
   names.** In the headed layout the column-name line (row 14) used our wording
   ("Service Name", "Category Transmission Code", ...) and Licensee Direct

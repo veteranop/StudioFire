@@ -381,6 +381,59 @@ def main():
     finally:
         sup10.stop()
 
+    # ---- 11. Skip while the station is held off air (Stop after current
+    # Song) must stay OFF AIR and record the hold. 2026-12-30, KDPI .222: the
+    # stop-after hold left the next item at 0:00; the operator then pressed
+    # Skip and the engine advanced and announced a new "now playing" song
+    # while still paused, journaling a bare track_start (08:42:23) with no
+    # record that the station was being held — the screen looked frozen.
+    td11 = tempfile.mkdtemp(prefix="sf-bench11-")
+    emdir11 = os.path.join(td11, "emergency")
+    os.makedirs(emdir11)
+    make_wav(os.path.join(emdir11, "filler.wav"), seconds=1.5, freq=880)
+    t11 = []
+    for i in range(3):
+        p = os.path.join(td11, f"track{i}.wav")
+        make_wav(p, seconds=2.0, freq=300 + 120 * i)
+        t11.append(p)
+    cfg11 = build_config(td11, emdir11)
+    cfg11["pipe_name"] += "-t11"
+    sup11 = EngineSupervisor(cfg11)
+    sup11.start()
+    try:
+        sup11.submit_mutation(
+            {"op": "replace", "queue_version": 1,
+             "entries": [entry(0, t11[0]), entry(1, t11[1]),
+                         entry(2, t11[2])]})
+        check("t11: first track on air", wait_for(
+            lambda: sup11.status()["now_playing"] == t11[0], 8, "t11 track0"))
+        ok, _ = sup11.submit_command("stop_after")
+        check("t11: stop-after armed", ok)
+        check("t11: held off air after the song", wait_for(
+            lambda: sup11.status()["paused"]
+            and sup11.status()["now_playing"] == t11[1], 10, "t11 held"))
+        ok, _ = sup11.submit_command("skip")
+        check("t11: skip accepted while paused", ok)
+        st11 = sup11.status()
+        check("t11: still off air after the skip", st11["paused"] is True)
+        check("t11: the held item moved on", st11["now_playing"] == t11[2])
+        tail11 = [e["event"] for e in
+                  list(read_events(cfg11["journal_path"]))[-2:]]
+        check("t11: the hold is recorded with the skip " + str(tail11),
+              tail11 == ["track_start", "stopped_after_song"])
+        time.sleep(1.0)
+        check("t11: nothing played while off air",
+              not sup11.status()["position"])
+        ok, _ = sup11.submit_command("resume")
+        check("t11: resume accepted", ok)
+        check("t11: goes on air with the held item", wait_for(
+            lambda: not sup11.status()["paused"]
+            and sup11.status()["now_playing"] == t11[2], 8, "t11 resume"))
+        check("t11: journal has resume",
+              "resume" in journal_events(cfg11))
+    finally:
+        sup11.stop()
+
     print(f"SUPERVISOR BENCH OK ({passed} checks)")
     return 0
 

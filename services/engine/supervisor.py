@@ -40,6 +40,7 @@ configured instead (config key engine.baked_in_asset).
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import os
@@ -254,6 +255,14 @@ class EngineSupervisor:
         # second of silence per file, and the rescan happens at the worst
         # possible moment — when the music has already stopped).
         self._emergency_probe: dict[tuple, bool] = {}
+        # The probe answers are remembered on disk (data dir, keyed
+        # path|size|mtime). An emergency folder of 229 file costs ~0.7 s of mpv
+        # per file, so re-probing on every start held playout up by ~2.5 min
+        # (KDPI .222, 2026-12-30: engine start 10:16:47 -> first mpv deck
+        # 10:19:24, the whole time the core said "Audio engine is not
+        # responding"). A file is re-probed as soon as it changes.
+        self._probe_cache_path = os.path.join(
+            os.path.dirname(c["state_path"]) or ".", "emergency_probe.json")
         # the folder's contents as of the last scan, so a change made while we
         # are on air is noticed WITHOUT trusting directory timestamps — NTFS
         # defers those by up to an hour, which would silently defeat this.
@@ -533,10 +542,12 @@ class EngineSupervisor:
         self._onair = deck
         self._announce(deck, path, entry)
         if hold:
+            why = ("stop-after request" if self._stop_after_current
+                   else "station paused")
             self._stop_after_current = False
             self._paused = True
             self._journal.append("stopped_after_song", path=path)
-            log.warning("stopped on air after operator's stop-after request")
+            log.warning("holding off air at 0:00 (%s)", why)
             self._set_status(stop_after_current=False, paused=True)
         self._ensure_preloaded()
 
@@ -816,7 +827,49 @@ class EngineSupervisor:
 
     # -------------------------------------------------------------- failover
 
+    def _load_probe_cache(self) -> None:
+        """Reuse the last run's decode-probe answers for the emergency folder.
+
+        Key is (path, size, mtime) — the same tuple the in-memory cache uses —
+        so a file that was replaced or edited is probed again. Missing or
+        unreadable cache is simply no cache (the folder is probed as before).
+        """
+        try:
+            with open(self._probe_cache_path, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+        except (OSError, ValueError):
+            return
+        if not isinstance(raw, dict):
+            return
+        for k, v in raw.items():
+            parts = str(k).rsplit("|", 2)
+            if len(parts) != 3:
+                continue
+            try:
+                key = (parts[0], int(parts[1]), float(parts[2]))
+            except ValueError:
+                continue
+            self._emergency_probe.setdefault(key, bool(v))
+
+    def _save_probe_cache(self, names: list[str]) -> None:
+        """Write the probe answers for `names` (the folder's CURRENT listing)
+        so a restart does not re-probe. Best effort: a station whose data dir
+        is read-only still plays, it just pays the probes next time."""
+        keep = set(names)
+        data = {}
+        for (p, size, mtime), ok in self._emergency_probe.items():
+            if os.path.basename(p) in keep:
+                data[f"{p}|{size}|{mtime}"] = bool(ok)
+        tmp = self._probe_cache_path + ".tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(tmp, self._probe_cache_path)
+        except OSError as exc:
+            log.warning("emergency probe cache not saved: %s", exc)
+
     def _validate_emergency_folder(self) -> None:
+        self._load_probe_cache()
         files = []
         try:
             names = sorted(os.listdir(self._emergency_dir))
@@ -843,6 +896,7 @@ class EngineSupervisor:
                 files.append(p)
         self._emergency_files = files
         self._emergency_scan_names = frozenset(names)
+        self._save_probe_cache(names)
         if not files:
             self._journal.append("emergency_folder_empty",
                                  dir=self._emergency_dir)
@@ -1014,7 +1068,10 @@ class EngineSupervisor:
             elif self._state.emergency_mode:
                 self._play_next_emergency()  # new material may end emergency
             elif self._onair is None:
-                self._advance_or_fail("mutation while idle")
+                # a queue update must never start a song out of a paused
+                # station — hold the next item instead (same as operator skip)
+                self._advance_or_fail("mutation while idle",
+                                      hold=self._paused)
             else:
                 self._ensure_preloaded()     # the next item may have changed
         return ok, why
@@ -1025,7 +1082,13 @@ class EngineSupervisor:
             for d in self._decks:
                 if d.role == "fading":
                     self._stop_deck(d)
-            self._advance_or_fail("operator skip")
+            # while the station is off air the skip moves the held item on
+            # but must stay off air and record the hold: advancing without
+            # hold put up a "now playing" song that never played (2026-12-30,
+            # KDPI .222: journal track_start 08:42:23 with the station held
+            # after Stop after current Song — the operator read the screen as
+            # frozen while the app was working exactly as coded)
+            self._advance_or_fail("operator skip", hold=self._paused)
             return True, "ok"
         if op == "pause":
             self._paused = True
