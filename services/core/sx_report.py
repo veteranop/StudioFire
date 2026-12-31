@@ -430,6 +430,32 @@ def load_listener_series(path: str) -> list:
     return series
 
 
+def listener_series_db(conn, start: dt.datetime,
+                       end_excl: dt.datetime) -> list:
+    """The station's OWN listener series from `listener_samples`.
+
+    The core samples the stream host's status page about once a minute (the
+    same rows the Listeners report charts) and keeps 90 days. Returns
+    [(aware datetime, int)] sorted by time — empty when nothing was recorded
+    for that window (e.g. a month from before the sampling existed). This is
+    the stream host's connected-client count: a backup decoder or a monitoring
+    probe pulling the stream counts as a listener while connected.
+    """
+    rows = conn.execute(
+        "SELECT ts, listeners FROM listener_samples "
+        "WHERE ts >= ? AND ts < ? AND listeners IS NOT NULL ORDER BY ts",
+        (start.timestamp(), end_excl.timestamp())).fetchall()
+    tz = _local_tz()
+    out = []
+    for r in rows:
+        try:
+            out.append((dt.datetime.fromtimestamp(float(r[0]), tz),
+                        int(r[1])))
+        except (TypeError, ValueError, OSError, OverflowError):
+            continue
+    return out
+
+
 def _mean_listeners(series: list, start: dt.datetime, end: dt.datetime):
     """Mean concurrent listeners over [start, end) from the sampled series.
     None when the series does not cover the window (never guess)."""
@@ -601,6 +627,29 @@ def _month_bounds(month: str) -> tuple:
     start = dt.datetime(y, m, 1, tzinfo=_local_tz())
     end = dt.datetime(y + (m // 12), (m % 12) + 1, 1, tzinfo=_local_tz())
     return start, end
+
+
+def custom_range(start_day: str, end_day: str) -> tuple:
+    """Two dates a station picked itself -> (start, end_exclusive).
+
+    Both days are INCLUSIVE and station-local: "2026-12-17" .. "2026-12-30" is
+    fourteen full days. For the window a licensee is asked to file (e.g. the
+    last two weeks) as opposed to a calendar month.
+    """
+    tz = _local_tz()
+    try:
+        d0 = dt.date.fromisoformat(str(start_day).strip())
+        d1 = dt.date.fromisoformat(str(end_day).strip())
+    except ValueError:
+        raise ValueError("dates must look like YYYY-MM-DD")
+    if d1 < d0:
+        raise ValueError("the end date is before the start date")
+    if (d1 - d0).days > 366:
+        raise ValueError("the range is longer than 366 days")
+    start = dt.datetime(d0.year, d0.month, d0.day, tzinfo=tz)
+    end_excl = dt.datetime(d1.year, d1.month, d1.day, tzinfo=tz) + \
+        dt.timedelta(days=1)
+    return start, end_excl
 
 
 def _local_tz():
@@ -1093,6 +1142,8 @@ def main(argv=None) -> int:
                     help="aggregate tuning hours (required for sample_ath)")
     ap.add_argument("--out", default="reports", help="output directory")
     ap.add_argument("--listeners", help="listener series CSV (ts,listeners)")
+    ap.add_argument("--listeners-db", action="store_true",
+                    help="use this station's own listener_samples (no CSV)")
     ap.add_argument("--service", help="override royalty_reporting.service_name")
     ap.add_argument("--mode", choices=MODES, help="census_atp | sample_atp | "
                                                   "sample_ath")
@@ -1196,6 +1247,11 @@ def main(argv=None) -> int:
         missing = apply_listeners(plays, series)
         note = "%d listener samples; %d performances outside their coverage" % (
             len(series), missing)
+    elif args.listeners_db:
+        series = listener_series_db(conn, start, end)
+        missing = apply_listeners(plays, series)
+        note = ("%d listener samples from this station's own sampling; %d "
+                "performances outside their coverage" % (len(series), missing))
 
     result = build_report(conn=conn, out_dir=args.out, cfg=cfg, mode=mode,
                           start=start, end_excl=end, plays=plays,

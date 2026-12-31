@@ -1040,12 +1040,22 @@ def create_app(cfg: dict) -> FastAPI:
                 plays.extend(sx.collect_period(conn, w_start, w_end,
                                                index=index))
             plays.sort(key=lambda r: r["start"])
-            note = "no listener series supplied"
+            note = ("no listener data: no CSV supplied and no listener "
+                    "samples recorded for this period")
             if job.get("listeners"):
                 series = sx.load_listener_series(job["listeners"])
                 missing = sx.apply_listeners(plays, series)
-                note = ("%d listener samples; %d performances outside their "
-                        "coverage" % (len(series), missing))
+                note = ("%d listener samples from the uploaded CSV; %d "
+                        "performances outside their coverage"
+                        % (len(series), missing))
+            else:
+                series = sx.listener_series_db(conn, job["start"],
+                                               job["end_excl"])
+                if series:
+                    missing = sx.apply_listeners(plays, series)
+                    note = ("%d listener samples recorded by this station; %d "
+                            "performances outside their coverage"
+                            % (len(series), missing))
             out_dir = job["out_dir"]
             result = sx.build_report(conn=conn, out_dir=out_dir, cfg=cfg,
                                      mode=mode, start=job["start"],
@@ -1077,10 +1087,19 @@ def create_app(cfg: dict) -> FastAPI:
             raise HTTPException(400, "unknown reporting mode")
         try:
             if mode == "census_atp":
-                month = (body.get("month") or "").strip()
-                if not month:
-                    raise HTTPException(400, "pick a month")
-                start, end = sx._month_bounds(month)
+                start_day = (body.get("start") or "").strip()
+                end_day = (body.get("end") or "").strip()
+                if start_day or end_day:
+                    if not (start_day and end_day):
+                        raise HTTPException(400, "give both a From and a To "
+                                                 "date (or pick a month)")
+                    start, end = sx.custom_range(start_day, end_day)
+                else:
+                    month = (body.get("month") or "").strip()
+                    if not month:
+                        raise HTTPException(400, "pick a date range or a "
+                                                 "month")
+                    start, end = sx._month_bounds(month)
                 windows = [(start, end)]
             else:
                 quarter = (body.get("quarter") or "").strip()

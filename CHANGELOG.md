@@ -7,6 +7,21 @@ plain English a non-technical operator can understand.
 
 ## [Unreleased]
 
+### Added
+- **The SoundExchange report takes any date range, and the performances column
+  fills itself in from the listener counts StudioFire now records.** The
+  Royalty report (SoundExchange) card on Reports has From / To dates in place
+  of the Month box, plus a one-click **Last 14 days** button — so a report can
+  cover whatever window the station is asked to file (for example the last two
+  weeks). The Actual Total Performances column is now filled from the listener
+  counts StudioFire samples from the stream host every minute (the same numbers
+  the Listeners report shows): each play is credited with the average number
+  of listeners during that song. A listener CSV from the stream host still
+  overrides it — you need that for a month from before StudioFire started
+  recording the counts. If any play of a song has no listener data the row's
+  performances stay blank rather than being guessed, and the warnings sheet
+  says how many.
+
 ## [1.7.9] - 2026-12-30
 
 ### Added

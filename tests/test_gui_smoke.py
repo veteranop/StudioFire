@@ -168,6 +168,18 @@ def main():
 
     # ---- reports page + API + CSV export
     check("reports page renders", b"as-aired" in client.get("/reports").content)
+    rp = client.get("/reports").content
+    check("royalty report card offers a From/To date range",
+          b'id="sx-start"' in rp and b'id="sx-end"' in rp
+          and b'id="sx-last14"' in rp)
+    r = client.post("/api/sx/build",
+                    json={"mode": "census_atp", "start": "2026-12-30",
+                          "end": "2026-12-17"})
+    check("royalty report refuses a reversed date range", r.status_code == 400)
+    r = client.post("/api/sx/build",
+                    json={"mode": "census_atp", "start": "2026-12-01"})
+    check("royalty report needs both a From and a To date",
+          r.status_code == 400)
     rep = client.get("/api/reports?start=2026-07-01&end=2026-07-01&kind=all")
     check("reports API shape", rep.status_code == 200
           and rep.json()["count"] == 0 and rep.json()["rows"] == [])

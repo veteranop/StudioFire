@@ -80,12 +80,19 @@
   </div>
   <p class="st-help">Builds the Report of Use as the regulation lays it out
     (ASCII, pipe-delimited, caret-quoted), with a track log, a warnings sheet and
-    the attestation to sign. Nothing here touches playout.</p>
+    the attestation to sign. Nothing here touches playout. The performances
+    column uses the listener counts StudioFire samples from the stream host
+    every minute; upload a listener CSV to use the stream host's own figures
+    instead.</p>
 
   <div class="st-fields" style="margin-top:.8rem">
-    <div class="st-field" id="sx-month-wrap">
-      <label for="sx-month">Month</label>
-      <input type="month" id="sx-month">
+    <div class="st-field" id="sx-range-wrap">
+      <label for="sx-start">From</label>
+      <input type="date" id="sx-start">
+    </div>
+    <div class="st-field" id="sx-range-wrap2">
+      <label for="sx-end">To</label>
+      <input type="date" id="sx-end">
     </div>
     <div class="st-field" id="sx-quarter-wrap" hidden>
       <label for="sx-quarter">Quarter</label>
@@ -112,6 +119,8 @@
   </div>
 
   <div class="st-foot">
+    <button class="btn btn-ghost" id="sx-last14" type="button"
+            onclick="sxLast14()">Last 14 days</button>
     <button class="btn btn-green" id="sx-build" onclick="buildSx()">Build report</button>
     <a class="btn btn-ghost" id="sx-download" href="/api/sx/download" hidden>
       Download zip</a>
@@ -248,7 +257,9 @@ async function loadSx() {
   note.textContent = d.configured ? (labels[sxMode] || sxMode)
     : "No service name set yet \u2014 add one in Settings";
   const census = sxMode === "census_atp";
-  document.getElementById("sx-month-wrap").hidden = !census;
+  document.getElementById("sx-range-wrap").hidden = !census;
+  document.getElementById("sx-range-wrap2").hidden = !census;
+  document.getElementById("sx-last14").hidden = !census;
   document.getElementById("sx-quarter-wrap").hidden = census;
   document.getElementById("sx-week1-wrap").hidden = census;
   document.getElementById("sx-week2-wrap").hidden = census;
@@ -307,9 +318,15 @@ async function pollSx() {
 async function buildSx() {
   const body = {mode: sxMode};
   if (sxMode === "census_atp") {
-    body.month = document.getElementById("sx-month").value;
-    if (!body.month) { renderSx({state: "error",
-                                 error: "pick a month first"}); return; }
+    body.start = document.getElementById("sx-start").value;
+    body.end = document.getElementById("sx-end").value;
+    if (!body.start || !body.end) {
+      renderSx({state: "error", error: "pick a From and a To date"}); return;
+    }
+    if (body.start > body.end) {
+      renderSx({state: "error",
+                error: "the To date is before the From date"}); return;
+    }
   } else {
     body.quarter = document.getElementById("sx-quarter").value.trim();
     body.week1 = document.getElementById("sx-week1").value;
@@ -332,12 +349,26 @@ async function buildSx() {
   if (!sxPoll) sxPoll = setInterval(pollSx, 2500);
 }
 
-document.getElementById("sx-month") && (function () {
+document.getElementById("sx-start") && (function () {
+  // default: the previous calendar month, first day to last day
   const now = new Date();
-  const m = now.getMonth() === 0 ? 12 : now.getMonth();
-  const y = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear();
-  document.getElementById("sx-month").value = y + "-" + String(m).padStart(2, "0");
+  document.getElementById("sx-start").value =
+    new Date(now.getFullYear(), now.getMonth() - 1, 1)
+      .toLocaleDateString("en-CA");
+  document.getElementById("sx-end").value =
+    new Date(now.getFullYear(), now.getMonth(), 0)
+      .toLocaleDateString("en-CA");
 })();
+
+function sxLast14() {
+  const s = document.getElementById("sx-start");
+  const e = document.getElementById("sx-end");
+  if (!s || !e) return;
+  const now = new Date();
+  s.value = new Date(now.getFullYear(), now.getMonth(),
+                     now.getDate() - 13).toLocaleDateString("en-CA");
+  e.value = now.toLocaleDateString("en-CA");
+}
 loadSx();
 </script>
 {% endblock %}

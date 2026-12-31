@@ -246,6 +246,57 @@ def test_main_refuses_without_service_name():
         core_config.load_config = real
 
 
+def test_custom_range():
+    start, end_excl = sx_report.custom_range("2026-12-17", "2026-12-30")
+    check("custom range: starts at local midnight of the From date",
+          start.date().isoformat() == "2026-12-17" and start.hour == 0
+          and start.tzinfo is not None)
+    check("custom range: To is INCLUSIVE (exclusive end = the next day)",
+          end_excl.date().isoformat() == "2026-12-31"
+          and (end_excl - start).days == 14)
+    one = sx_report.custom_range("2026-12-01", "2026-12-01")
+    check("custom range: one day is one full day",
+          (one[1] - one[0]).days == 1)
+    for bad, why in (
+            (("2026-12-30", "2026-12-17"), "end before start"),
+            (("17/12/2026", "2026-12-30"), "not a YYYY-MM-DD date"),
+            (("2024-01-01", "2026-12-30"), "longer than 366 days")):
+        try:
+            sx_report.custom_range(*bad)
+            check("custom range refuses: " + why, False)
+        except ValueError as exc:
+            check("custom range refuses: " + why, bool(str(exc)))
+
+
+def test_listener_series_db():
+    conn = fresh_conn()
+    tz = sx_report._local_tz()
+    base = dt.datetime(2026, 12, 30, 10, 0, tzinfo=tz)
+    rows = [(base + dt.timedelta(seconds=60 * i), n, 0)
+            for i, n in enumerate([10, 20, 30])]
+    rows.append((base + dt.timedelta(days=2), 99, 0))   # outside the window
+    conn.executemany("INSERT INTO listener_samples (ts, listeners, peak) "
+                     "VALUES (?,?,?)",
+                     [(t.timestamp(), n, p) for t, n, p in rows])
+    conn.commit()
+    series = sx_report.listener_series_db(conn, base - dt.timedelta(minutes=1),
+                                          base + dt.timedelta(minutes=5))
+    check("listener_samples: only samples inside the window are returned",
+          [n for _, n in series] == [10, 20, 30])
+    check("listener_samples: timestamps come back timezone-aware",
+          all(ts.tzinfo is not None for ts, _ in series))
+    plays = [{"start": base, "duration_sec": 120.0},
+             {"start": base + dt.timedelta(hours=1), "duration_sec": 120.0}]
+    missing = sx_report.apply_listeners(plays, series)
+    check("listener_samples: a covered play gets the mean of its window",
+          plays[0]["listeners"] == 15.0)
+    check("listener_samples: a play with no samples stays unknown",
+          plays[1]["listeners"] is None and missing == 1)
+    check("listener_samples: an empty table gives an empty series",
+          sx_report.listener_series_db(fresh_conn(), base,
+                                       base + dt.timedelta(days=1)) == [])
+
+
 def main():
 
     # -- digest parity with the engine's own function -----------------------
@@ -372,6 +423,8 @@ def main():
     test_ath_columns()
     test_preflight_verdicts()
     test_main_refuses_without_service_name()
+    test_custom_range()
+    test_listener_series_db()
 
     print(f"\nPASS {passed} checks")
     return 0
